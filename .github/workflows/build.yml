@@ -1,0 +1,38 @@
+name: Build WaveScope (macOS)
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF
+
+      - name: Build AU + VST3
+        run: cmake --build build --target WaveScope_AU WaveScope_VST3 -j4
+
+      - name: Ad-hoc sign and package
+        run: |
+          AU=$(find build -type d -name "WaveScope.component" -path "*artefacts*" | head -1)
+          VST=$(find build -type d -name "WaveScope.vst3" -path "*artefacts*" | head -1)
+          codesign --force --deep -s - "$AU"
+          codesign --force --deep -s - "$VST"
+          mkdir -p dist
+          cp -R "$AU" "$VST" dist/
+          cd dist && zip -ry ../WaveScope-mac.zip .
+
+      - name: Validate AU (auval)
+        continue-on-error: true
+        run: |
+          killall -9 AudioComponentRegistrar || true
+          auval -v aufx Wvsc Mstd
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WaveScope-mac
+          path: WaveScope-mac.zip
