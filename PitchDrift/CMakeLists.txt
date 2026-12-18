@@ -13,7 +13,8 @@ target_sources(PitchDrift PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
     Source/Presets.cpp
-    Source/CurveEditor.cpp)
+    Source/CurveEditor.cpp
+    Source/I18n.cpp)
 
 target_compile_features(PitchDrift PRIVATE cxx_std_17)
 
@@ -41,7 +42,8 @@ if(PITCHDRIFT_TESTS)
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
         Source/Presets.cpp
-        Source/CurveEditor.cpp)
+        Source/CurveEditor.cpp
+        Source/I18n.cpp)
     target_compile_features(PitchDriftTest PRIVATE cxx_std_17)
     target_compile_definitions(PitchDriftTest PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0

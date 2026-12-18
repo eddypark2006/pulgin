@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "I18n.h"
 
 namespace PD
 {
@@ -56,7 +57,8 @@ private:
 
     int mode() const;
     float lengthBeats() const;
-    bool snapOn() const;
+    float snapUnit() const;
+    int lockMode() const;
 
     juce::Rectangle<float> plot() const;
     float xFor (float beat) const;
@@ -73,7 +75,7 @@ private:
 
     int selected = -1, dragging = -1;
     bool moved = false;
-    int defaultShape = PD::Smooth;
+    int defaultShape = PD::Step;
 
     std::vector<float> trace;
     int lastTraceX = -1;

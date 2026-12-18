@@ -28,7 +28,7 @@ using namespace PD;
 
 static juce::String shapeName (int s)
 {
-    return K (s == Smooth ? "부드럽게" : s == Linear ? "직선" : "계단");
+    return tr (s == Smooth ? "smooth" : s == Linear ? "linear" : "step");
 }
 
 CurveEditor::CurveEditor (PitchDriftProcessor& p) : proc (p)
@@ -40,7 +40,8 @@ CurveEditor::CurveEditor (PitchDriftProcessor& p) : proc (p)
 
 int CurveEditor::mode() const { return (int) proc.apvts.getRawParameterValue (ID::mode)->load(); }
 float CurveEditor::lengthBeats() const { return PD::lengthBeats ((int) proc.apvts.getRawParameterValue (ID::length)->load()); }
-bool CurveEditor::snapOn() const { return proc.apvts.getRawParameterValue (ID::snap)->load() < 0.5f; }
+float CurveEditor::snapUnit() const { return PD::snapBeats ((int) proc.apvts.getRawParameterValue (ID::snap)->load()); }
+int CurveEditor::lockMode() const { return (int) proc.apvts.getRawParameterValue (ID::keyLock)->load(); }
 
 void CurveEditor::refreshFromModel()
 {
@@ -123,7 +124,8 @@ float CurveEditor::valueFor (float y) const
     const float mid = pr.getCentreY(), half = pr.getHeight() * 0.5f;
     if (shownMode == 0)
         return std::round (juce::jlimit (0.0f, 1.0f, std::abs (mid - y) / half) * 100.0f) / 100.0f;
-    return (float) juce::roundToInt (juce::jlimit (-24.0f, 24.0f, (mid - y) / half * 24.0f));
+    const float v = (float) juce::roundToInt (juce::jlimit (-24.0f, 24.0f, (mid - y) / half * 24.0f));
+    return juce::jlimit (-24.0f, 24.0f, PD::quantizeLock (v, lockMode()));
 }
 
 float CurveEditor::pointY (const Point& p) const
@@ -167,7 +169,7 @@ void CurveEditor::mouseDown (const juce::MouseEvent& e)
     {
         const float L = lengthBeats();
         float b = juce::jlimit (0.0f, L, beatFor (e.position.x));
-        if (snapOn()) b = std::round (b * 4.0f) / 4.0f;
+        if (const float u = snapUnit(); u > 0.0f) b = std::round (b / u) * u;
         if (b <= 0.0f || b >= L || (int) pts.size() >= PD::maxPoints) return;
 
         auto it = std::find_if (pts.begin(), pts.end(), [b] (const Point& p) { return p.x > b; });
@@ -196,7 +198,7 @@ void CurveEditor::mouseDrag (const juce::MouseEvent& e)
     if (dragging > 0 && dragging < (int) pts.size() - 1)
     {
         float b = beatFor (e.position.x);
-        if (snapOn()) b = std::round (b * 4.0f) / 4.0f;
+        if (const float u = snapUnit(); u > 0.0f) b = std::round (b / u) * u;
         p.x = juce::jlimit (pts[(size_t) dragging - 1].x, pts[(size_t) dragging + 1].x, b);
     }
     commit();
@@ -260,30 +262,54 @@ void CurveEditor::paint (juce::Graphics& g)
     const float L = lengthBeats();
     const bool R = shownMode == 0;
 
-    // 그리드 (16분음표 / 박 / 마디)
+    // 그리드 (16분음표 / 박 / 마디) - 너무 촘촘하면 생략
+    const float px16 = xFor (0.25f) - xFor (0.0f);
     for (int i = 0; i <= (int) (L * 4); ++i)
     {
+        const bool isBar = i % 16 == 0, isBeat = i % 4 == 0;
+        if (! isBar && ! isBeat && px16 < 4.0f) continue;
+        if (! isBar && isBeat && px16 * 4.0f < 5.0f) continue;
         const float x = std::round (xFor (i / 4.0f)) + 0.5f;
         g.setColour (i % 16 == 0 ? juce::Colour (0xfff4a9c8) : i % 4 == 0 ? Colours::pinkGrid2 : juce::Colour (0xffffe8f1));
         g.drawVerticalLine ((int) x, pr.getY(), pr.getBottom());
     }
 
     g.setFont (uiFont (11.0f));
+    // 키 고정 칸 (5도·4도)
+    if (! R && lockMode() != 0)
+    {
+        for (auto v : PD::lockSteps (lockMode()))
+        {
+            if (std::abs (v) > 24.0f || std::fmod (std::abs (v), 12.0f) < 0.01f) continue;
+            const float y = std::round (yFor (v)) + 0.5f;
+            juce::Path ln, dashed;
+            ln.startNewSubPath (pr.getX(), y);
+            ln.lineTo (pr.getRight(), y);
+            const float dash[] = { 3.0f, 3.0f };
+            juce::PathStrokeType (1.0f).createDashedStroke (dashed, ln, dash, 2);
+            g.setColour (juce::Colour (0xffffc2da));
+            g.fillPath (dashed);
+            g.setColour (juce::Colour (0xfff0a5c4));
+            g.drawText ((v > 0 ? "+" : "") + juce::String ((int) v), juce::Rectangle<float> (pr.getRight() - 26, y - 13, 24, 12), juce::Justification::centredRight);
+        }
+    }
     struct Ln { float v; const char* label; };
     const std::vector<Ln> lines = R ? std::vector<Ln> { { -1, "" }, { -0.5f, "" }, { 0, "0" }, { 0.5f, "50%" }, { 1, "100%" } }
                                     : std::vector<Ln> { { -24, "-24" }, { -12, "-12" }, { 0, "0" }, { 12, "+12" }, { 24, "+24" } };
     for (auto& l : lines)
     {
         const float y = std::round (yFor (l.v));
-        g.setColour (juce::exactlyEqual (l.v, 0.0f) ? juce::Colour (0xfff4a9c8) : Colours::pinkGrid);
+        g.setColour (juce::exactlyEqual (l.v, 0.0f) ? juce::Colour (0xfff4a9c8) : (! R && lockMode() != 0) ? juce::Colour (0xfff9b8d2) : Colours::pinkGrid);
         g.drawHorizontalLine ((int) y, pr.getX(), pr.getRight());
         g.setColour (Colours::pinkLabel);
         g.drawText (l.label, juce::Rectangle<float> (2, y - 7, 30, 14), juce::Justification::centredLeft);
     }
 
     g.setColour (Colours::pinkMuted);
+    const float barPx = xFor (4.0f) - xFor (0.0f);
     for (int m = 0; m < (int) (L / 4); ++m)
-        g.drawText (juce::String (m + 1) + K ("마디"), juce::Rectangle<float> (xFor (m * 4.0f) + 4, pr.getBottom() + 2, 60, 16), juce::Justification::centredLeft);
+        if (barPx > 40.0f || m % 4 == 0)
+            g.drawText (juce::String (m + 1) + (isEnglish() ? "" : tr ("bar")), juce::Rectangle<float> (xFor (m * 4.0f) + 4, pr.getBottom() + 2, 60, 16), juce::Justification::centredLeft);
 
     if (pts.size() < 2) return;
 
@@ -381,7 +407,7 @@ void CurveEditor::paint (juce::Graphics& g)
     for (int i = 0; i < (int) pts.size(); ++i)
     {
         const bool hot = i == dragging || i == selected;
-        const float r = hot ? 7.0f : 5.5f;
+        const float r = hot ? 7.0f : (pts.size() > 40 ? 3.5f : 5.5f);
         const juce::Point<float> c (xFor (pts[(size_t) i].x), pointY (pts[(size_t) i]));
         g.setColour (i == selected ? Colours::pink : juce::Colours::white);
         g.fillEllipse (c.x - r, c.y - r, r * 2, r * 2);
@@ -399,9 +425,11 @@ void CurveEditor::paint (juce::Graphics& g)
     if (dragging >= 0 && moved && dragging < (int) pts.size())
     {
         const auto& p = pts[(size_t) dragging];
-        const juce::String where = juce::String ((int) (p.x / 4) + 1) + K ("마디 ") + juce::String (std::fmod (p.x, 4.0f) + 1.0f, 2) + K ("박");
-        txt = R ? K ("세기 ") + juce::String (juce::roundToInt (p.y * 100)) + K ("% · ") + where
-                : (p.y >= 0 ? "+" : "") + juce::String ((int) p.y) + K (" st · ") + where;
+        const juce::String where = isEnglish()
+            ? "bar " + juce::String ((int) (p.x / 4) + 1) + " beat " + juce::String (std::fmod (p.x, 4.0f) + 1.0f, 2)
+            : juce::String ((int) (p.x / 4) + 1) + tr ("bar") + " " + juce::String (std::fmod (p.x, 4.0f) + 1.0f, 2) + tr ("beat");
+        txt = R ? tr ("depth") + " " + juce::String (juce::roundToInt (p.y * 100)) + "% / " + where
+                : (p.y >= 0 ? "+" : "") + juce::String ((int) p.y) + " st / " + where;
     }
     else
     {

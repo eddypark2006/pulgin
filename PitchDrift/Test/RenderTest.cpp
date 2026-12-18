@@ -2,6 +2,7 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/Presets.h"
+#include "../Source/I18n.h"
 #include <chrono>
 
 static double estimateFreq (const float* x, int n, double sr)
@@ -79,6 +80,8 @@ int main (int argc, char** argv)
         for (int tp : { 0, -12, -5, 7 })
         {
             proc.applyPreset (0);
+            proc.setParam (PD::ID::mode, 0.0f);
+            proc.setParam (PD::ID::keyLock, 0.0f);
             proc.setParam (PD::ID::rAmount, 0.0f);
             proc.setParam (PD::ID::transpose, (float) tp);
             proc.prepareToPlay (sr, block);
@@ -137,11 +140,13 @@ int main (int argc, char** argv)
         PitchDriftProcessor proc;
         proc.setPlayConfigDetails (2, 2, sr, block);
         proc.prepareToPlay (sr, block);
-        for (auto [prog, file] : { std::pair { 7, "random" }, std::pair { 15, "draw" } })
+        for (auto [prog, file, en] : { std::tuple { 1, "grit_ko", false }, std::tuple { 38, "random_ko", false }, std::tuple { 6, "grain_en", true } })
         {
+            PD::setEnglish (en);
             proc.setCurrentProgram (prog);
             render (proc, sr, block, 1.3, false);
             std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+            ed->setSize (1280, 900);
             ed->setVisible (true);
             for (int k = 0; k < 20; ++k)
             {

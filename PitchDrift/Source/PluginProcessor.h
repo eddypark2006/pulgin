@@ -16,12 +16,12 @@
 //==============================================================================
 namespace PD
 {
-    // 파라미터 ID
     namespace ID
     {
         inline constexpr const char* mode      = "mode";       // 0 Random, 1 Draw
-        inline constexpr const char* length    = "length";     // 0=1마디, 1=2마디, 2=4마디
-        inline constexpr const char* snap      = "snap";       // 0=1/16, 1=끔
+        inline constexpr const char* length    = "length";     // 0..4 = 1, 2, 4, 8, 16마디
+        inline constexpr const char* snap      = "snap";       // 0 1/16, 1 1/8, 2 1/4, 3 끔
+        inline constexpr const char* keyLock   = "keyLock";    // 0 끔, 1 옥타브만, 2 5도·4도까지
         inline constexpr const char* rAmount   = "rAmount";
         inline constexpr const char* rSpeed    = "rSpeed";
         inline constexpr const char* rSmooth   = "rSmooth";
@@ -37,7 +37,6 @@ namespace PD
         inline constexpr const char* dlySpeed  = "dlySpeed";
         inline constexpr const char* dlyTime   = "dlyTime";
         inline constexpr const char* xover     = "xover";
-        inline constexpr const char* crush     = "crush";
         inline constexpr const char* loVol     = "loVol";
         inline constexpr const char* loShape   = "loShape";
         inline constexpr const char* loRamt    = "loRamt";
@@ -46,25 +45,63 @@ namespace PD
         inline constexpr const char* hiShape   = "hiShape";
         inline constexpr const char* hiRamt    = "hiRamt";
         inline constexpr const char* hiRspd    = "hiRspd";
+        // Grit
+        inline constexpr const char* tSat      = "tSat";       // 0 Tape, 1 Tube, 2 Fuzz
+        inline constexpr const char* tClipMode = "tClipMode";  // 0 Soft, 1 Hard, 2 Fold
+        inline constexpr const char* tDrive    = "tDrive";
+        inline constexpr const char* tDens     = "tDens";
+        inline constexpr const char* tClip     = "tClip";
+        inline constexpr const char* tBits     = "tBits";
+        inline constexpr const char* tRate     = "tRate";
+        inline constexpr const char* tNoise    = "tNoise";
+        inline constexpr const char* tTone     = "tTone";
+        inline constexpr const char* tWiden    = "tWiden";
+        inline constexpr const char* tComp     = "tComp";
+        inline constexpr const char* tMix      = "tMix";
+        // Grain
+        inline constexpr const char* gMix      = "gMix";
+        inline constexpr const char* gSize     = "gSize";
+        inline constexpr const char* gDens     = "gDens";
+        inline constexpr const char* gPitch    = "gPitch";
+        inline constexpr const char* gSpread   = "gSpread";
+        inline constexpr const char* gRev      = "gRev";
+        inline constexpr const char* gScat     = "gScat";
+        inline constexpr const char* gFb       = "gFb";
+        inline constexpr const char* gWidth    = "gWidth";
+        inline constexpr const char* gQuant    = "gQuant";     // 0 자유, 1 반음, 2 옥타브, 3 5도+옥타브
+        // Master
+        inline constexpr const char* mMix      = "mMix";
+        inline constexpr const char* mOut      = "mOut";
     }
 
     enum Shape { Smooth = 0, Linear = 1, Step = 2 };
 
     struct Point
     {
-        float x = 0.0f;   // 박 단위 (0 ~ 길이*4)
-        float y = 0.0f;   // Random: 세기 0~1, Draw: 반음 -24~24
-        int shape = Smooth; // 이 점에서 다음 점까지 구간 모양
+        float x = 0.0f;     // 박
+        float y = 0.0f;     // Random: 세기 0~1, Draw: 반음 -24~24
+        int shape = Step;   // 이 점에서 다음 점까지 구간 모양
     };
 
     using PointList = std::vector<Point>;
-    inline constexpr int maxPoints = 256;
+    inline constexpr int maxPoints = 1024;
+    inline constexpr int numLengths = 5;
 
     float evaluate (const PointList& pts, float beat) noexcept;
+    int shapeAt (const PointList& pts, float beat) noexcept;
     float lengthBeats (int lengthIndex) noexcept;
+    float snapBeats (int snapIndex) noexcept;          // 0이면 스냅 끔
+    float quantizeLock (float semis, int lockMode) noexcept;
+    const std::vector<float>& lockSteps (int lockMode);
+
+    PointList shiftPoints (const PointList& src, float deltaBeats, float lengthBeats);
+    PointList duplicatePoints (const PointList& src, float lengthBeats);
+    PointList defaultRandomPoints (float lengthBeats);
+    PointList cleanJumpPoints();
+
+    const std::vector<std::pair<const char*, float>>& defaultValues();
 
     //==========================================================================
-    // 에디터(메시지 스레드) <-> 오디오 스레드 사이 점 목록 공유
     class PointsModel
     {
     public:
@@ -72,11 +109,9 @@ namespace PD
 
         PointList get (int mode) const;
         void set (int mode, PointList newPoints);
-        void scaleX (float factor);   // 길이 변경 시
+        void scaleX (float factor);
 
-        // 오디오 스레드: 바뀌었으면 복사 (락을 못 잡으면 이전 값 유지)
         void pullForAudio (std::array<PointList, 2>& dest, uint32_t& seenVersion) const noexcept;
-
         uint32_t version() const noexcept { return ver.load(); }
 
         juce::ValueTree toValueTree() const;
@@ -89,7 +124,6 @@ namespace PD
     };
 
     //==========================================================================
-    // RANDOMSYNTH 스타일 랜덤 생성기 (Chaos: 간격 불규칙, Spike: 가끔 크게 튐)
     class RandGen
     {
     public:
@@ -103,6 +137,18 @@ namespace PD
         double start = -1.0, interval = 0.25;
         bool jump = false;
     };
+
+    //==========================================================================
+    struct Grain
+    {
+        double pos = 0.0, rate = 1.0;
+        int len = 0, t = 0;
+        float gl = 1.0f, gr = 1.0f, semis = 0.0f, back = 0.0f;
+        bool reverse = false, active = false;
+    };
+
+    inline constexpr int maxGrains = 64;
+    inline constexpr int uiGrainSlots = 48;
 }
 
 //==============================================================================
@@ -124,7 +170,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.1; }
+    double getTailLengthSeconds() const override { return 1.0; }
 
     int getNumPrograms() override;
     int getCurrentProgram() override { return currentProgram; }
@@ -139,30 +185,32 @@ public:
 
     void applyPreset (int index);
     void setParam (const juce::String& id, float realValue);
+    float getParam (const char* id) const noexcept { return p (id); }
 
     juce::AudioProcessorValueTreeState apvts;
     PD::PointsModel points;
 
     // 에디터 표시용
-    std::atomic<float> uiBeat { 0.0f };
-    std::atomic<float> uiRandNorm { 0.0f };   // r * env (Random 모드)
-    std::atomic<float> uiSemis { 0.0f };      // 현재 총 음정 (반음)
-    std::atomic<float> uiLoDrive { 0.0f }, uiHiDrive { 0.0f };
+    std::atomic<float> uiBeat { 0.0f }, uiRandNorm { 0.0f }, uiSemis { 0.0f };
+    std::atomic<float> uiLoDrive { 0.0f }, uiHiDrive { 0.0f }, uiPeak { 0.0f };
     std::atomic<bool>  uiPlaying { false };
     std::atomic<int>   presetChangeCounter { 0 };
+    std::array<std::atomic<float>, PD::uiGrainSlots * 4> uiGrains {};   // back(초), 반음, 역방향, 진행도
+    std::atomic<int> uiGrainCount { 0 };
+
+    // Grit 파형 표시용 FIFO
+    juce::AbstractFifo scopeFifo { 8192 };
+    std::vector<float> scopeData = std::vector<float> (8192, 0.0f);
 
 private:
     float p (const char* id) const noexcept { return params.at (std::string_view (id))->load(); }
-
     void prepareStretch();
+    void spawnGrain (float sizeMs, float pitch, float spread, int quant, float revPct, float scatMs, float widthPct);
 
-    std::map<std::string_view, std::atomic<float>*> params; // 키는 파라미터 ID 문자열을 가리킴 (오디오 스레드 할당 없음)
+    std::map<std::string_view, std::atomic<float>*> params;
 
     double sr = 48000.0;
-    int maxBlock = 512;
-    int numCh = 2;
-    int latency = 0;
-    int currentProgram = 0;
+    int maxBlock = 512, numCh = 2, latency = 0, currentProgram = 0;
 
     signalsmith::stretch::SignalsmithStretch<float> stretch;
     juce::AudioBuffer<float> wetBuf, dryDelayBuf;
@@ -172,9 +220,7 @@ private:
     uint32_t seenVersion = 0;
 
     PD::RandGen rPitch { 11 }, rLo { 23 }, rHi { 37 }, rDly { 51 };
-
-    double timeSec = 0.0;      // 랜덤 생성기 시간축
-    double freePpq = 0.0;      // 트랜스포트 정지 시 자체 진행
+    double timeSec = 0.0, freePpq = 0.0;
     float smoothedSemis = 0.0f;
 
     // Split Shaper
@@ -191,6 +237,26 @@ private:
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Lagrange3rd> delay { 1 << 14 };
     float delaySamplesSm = 0.0f;
     juce::SmoothedValue<float> dlyWetSm, dlyDrySm;
+
+    // Grit
+    std::array<float, 2> gritHold { 0, 0 }, gritLp { 0, 0 };
+    double gritPhase = 1.0;
+    float compEnv = 0.0f, compGain = 1.0f;
+    juce::Random noiseRng { 77 };
+    std::vector<float> haas;
+    int haasPos = 0;
+    juce::SmoothedValue<float> gritMixSm, widenSm;
+
+    // Grain
+    std::vector<float> grainRing;
+    int grainWrite = 0;
+    double spawnCountdown = 0.0;
+    std::array<PD::Grain, PD::maxGrains> grains {};
+    juce::Random grainRng { 91 };
+    juce::SmoothedValue<float> grainMixSm;
+
+    // Master
+    juce::SmoothedValue<float> masterMixSm, masterGainSm;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PitchDriftProcessor)
 };
