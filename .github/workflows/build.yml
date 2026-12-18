@@ -6,7 +6,11 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, macos-15-intel]   # Apple Silicon 대기열이 막힐 때 Intel Mac으로도 빌드 (결과물은 둘 다 유니버설)
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,5 +53,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Plugins-mac
+          name: Plugins-mac-${{ matrix.runner }}
           path: Plugins-mac.zip
