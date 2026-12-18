@@ -64,7 +64,7 @@ private:
     float yFor (float v) const;     // 모드에 따른 값 -> 화면 y
     float valueFor (float y) const; // 화면 y -> 모드에 따른 값
     float pointY (const PD::Point&) const;
-    int hitTest (juce::Point<float>) const;
+    int findPoint (juce::Point<float>) const;
 
     PitchDriftProcessor& proc;
     PD::PointList pts;

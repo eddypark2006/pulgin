@@ -14,7 +14,14 @@ jobs:
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF
 
       - name: Build AU + VST3
-        run: cmake --build build --target WaveScope_AU WaveScope_VST3 PitchDrift_AU PitchDrift_VST3 -j4
+        run: |
+          set -o pipefail
+          cmake --build build --target WaveScope_AU WaveScope_VST3 PitchDrift_AU PitchDrift_VST3 -j4 2>&1 | tee build.log
+
+      - name: Report build errors
+        if: failure()
+        run: |
+          grep -E "error|Undefined symbols|ld: " build.log | grep -v "Werror" | head -40 | while IFS= read -r line; do echo "::error::$line"; done
 
       - name: Ad-hoc sign and package
         run: |

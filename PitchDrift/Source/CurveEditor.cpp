@@ -133,7 +133,7 @@ float CurveEditor::pointY (const Point& p) const
     return yFor (p.y * amt);
 }
 
-int CurveEditor::hitTest (juce::Point<float> pos) const
+int CurveEditor::findPoint (juce::Point<float> pos) const
 {
     int best = -1;
     float bestD = 11.0f;
@@ -149,7 +149,7 @@ int CurveEditor::hitTest (juce::Point<float> pos) const
 void CurveEditor::mouseDown (const juce::MouseEvent& e)
 {
     moved = false;
-    int i = hitTest (e.position);
+    int i = findPoint (e.position);
 
     if (e.mods.isPopupMenu())
     {
@@ -209,7 +209,7 @@ void CurveEditor::mouseUp (const juce::MouseEvent&)
 
 void CurveEditor::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    const int i = hitTest (e.position);
+    const int i = findPoint (e.position);
     if (i > 0 && i < (int) pts.size() - 1)
     {
         pts.erase (pts.begin() + i);

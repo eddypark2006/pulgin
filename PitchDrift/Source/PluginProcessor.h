@@ -3,6 +3,10 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_dsp/juce_dsp.h>
 #include <signalsmith-stretch/signalsmith-stretch.h>
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <tuple>
 #include <array>
 #include <atomic>
 #include <map>

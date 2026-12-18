@@ -20,6 +20,9 @@ FetchContent_Declare(
     GIT_TAG        1.4.0
     GIT_SHALLOW    TRUE)
 
+# Apple Accelerate 경로 대신 Linux에서 검증한 범용 FFT 사용
+set(SIGNALSMITH_USE_ACCELERATE OFF CACHE BOOL "" FORCE)
+
 FetchContent_MakeAvailable(JUCE signalsmith-stretch)
 
 add_subdirectory(WaveScope)
