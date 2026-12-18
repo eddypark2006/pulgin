@@ -63,12 +63,21 @@ public:
     const juce::String getProgramName (int) override { return {}; }
     void changeProgramName (int, const juce::String&) override {}
 
-    void getStateInformation (juce::MemoryBlock&) override {}
-    void setStateInformation (const void*, int) override {}
+    void getStateInformation (juce::MemoryBlock&) override;
+    void setStateInformation (const void*, int) override;
 
     double getCurrentSampleRate() const noexcept { return currentSampleRate.load(); }
 
-    ScopeFifo scopeFifo;
+    // 왼쪽/오른쪽 채널을 따로 보냄 (스테레오, 벡터스코프 표시용)
+    ScopeFifo scopeFifoL, scopeFifoR;
+
+    // 화면 설정 (프로젝트에 저장됨)
+    struct ViewState
+    {
+        std::atomic<int>   theme { 0 }, style { 0 }, thickness { 2 };
+        std::atomic<bool>  trigger { true }, trail { false };
+        std::atomic<float> timeMs { 20.0f }, zoom { 1.0f };
+    } view;
 
 private:
     std::atomic<double> currentSampleRate { 48000.0 };

@@ -36,26 +36,37 @@ void WaveScopeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     if (numIn == 0)
         return;
 
-    // 오디오는 그대로 통과시키고, 모노 합산 신호만 스코프로 보냄
-    constexpr int chunk = 256;
-    float mono[chunk];
+    // 오디오는 그대로 통과시키고, 채널별 신호를 스코프로 보냄
+    const float* left  = buffer.getReadPointer (0);
+    const float* right = numIn > 1 ? buffer.getReadPointer (1) : left;
+    scopeFifoL.push (left, numSamples);
+    scopeFifoR.push (right, numSamples);
+}
 
-    for (int pos = 0; pos < numSamples; pos += chunk)
+void WaveScopeProcessor::getStateInformation (juce::MemoryBlock& dest)
+{
+    juce::XmlElement xml ("WaveScopeView");
+    xml.setAttribute ("theme", view.theme.load());
+    xml.setAttribute ("style", view.style.load());
+    xml.setAttribute ("thickness", view.thickness.load());
+    xml.setAttribute ("trigger", view.trigger.load());
+    xml.setAttribute ("trail", view.trail.load());
+    xml.setAttribute ("timeMs", (double) view.timeMs.load());
+    xml.setAttribute ("zoom", (double) view.zoom.load());
+    copyXmlToBinary (xml, dest);
+}
+
+void WaveScopeProcessor::setStateInformation (const void* data, int size)
+{
+    if (auto xml = getXmlFromBinary (data, size); xml != nullptr && xml->hasTagName ("WaveScopeView"))
     {
-        const int len = std::min (chunk, numSamples - pos);
-        const float* left = buffer.getReadPointer (0, pos);
-
-        if (numIn == 1)
-        {
-            scopeFifo.push (left, len);
-            continue;
-        }
-
-        const float* right = buffer.getReadPointer (1, pos);
-        for (int i = 0; i < len; ++i)
-            mono[i] = 0.5f * (left[i] + right[i]);
-
-        scopeFifo.push (mono, len);
+        view.theme.store (xml->getIntAttribute ("theme", 0));
+        view.style.store (xml->getIntAttribute ("style", 0));
+        view.thickness.store (juce::jlimit (1, 5, xml->getIntAttribute ("thickness", 2)));
+        view.trigger.store (xml->getBoolAttribute ("trigger", true));
+        view.trail.store (xml->getBoolAttribute ("trail", false));
+        view.timeMs.store ((float) juce::jlimit (1.0, 200.0, xml->getDoubleAttribute ("timeMs", 20.0)));
+        view.zoom.store ((float) juce::jlimit (0.25, 16.0, xml->getDoubleAttribute ("zoom", 1.0)));
     }
 }
 

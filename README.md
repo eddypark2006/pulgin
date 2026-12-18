@@ -3,7 +3,7 @@
 | 플러그인 | 설명 |
 |---|---|
 | **PitchDrift** v2 | 옥타브 점프 중심 피치 이펙트. 키 고정, 그릿(거친 질감), 그레인, 마스터 Mix/Output, 한/영 전환, 프리셋 47개 |
-| **WaveScope** | 실시간 파형(오실로스코프) 표시 |
+| **WaveScope** | 실시간 파형 표시 (v2: 색상 테마 12종, 스타일 8종 — Line·Glow·Filled·Mirror·Bars·Dots·Stereo L/R·Vectorscope, 잔상, 선 굵기) |
 
 ## 다운로드
 GitHub의 **Actions** 탭 → 최신 성공 빌드 → 아래 **Artifacts**의 `Plugins-mac`.
