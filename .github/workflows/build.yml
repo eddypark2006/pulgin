@@ -38,8 +38,14 @@ jobs:
       - name: Validate AU (auval)
         run: |
           killall -9 AudioComponentRegistrar || true
-          auval -v aufx Wvsc Mstd | tail -5
-          auval -v aufx Pdft Mstd | tail -40
+          for CODE in Wvsc Pdft; do
+            if auval -v aufx $CODE Mstd > auval_$CODE.log 2>&1 && grep -q "AU VALIDATION SUCCEEDED" auval_$CODE.log; then
+              echo "::notice::auval $CODE: AU VALIDATION SUCCEEDED"
+            else
+              grep -iE "fail|error" auval_$CODE.log | head -20 | while IFS= read -r line; do echo "::error::auval $CODE: $line"; done
+              exit 1
+            fi
+          done
 
       - uses: actions/upload-artifact@v4
         with:
