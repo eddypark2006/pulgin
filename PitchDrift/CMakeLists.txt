@@ -1,4 +1,5 @@
 juce_add_plugin(PitchDrift
+    VERSION                   2.0.0
     COMPANY_NAME              "MyStudio"
     PLUGIN_MANUFACTURER_CODE  Mstd
     PLUGIN_CODE               Pdft
