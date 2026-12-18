@@ -1,42 +1,36 @@
-# WaveScope: Logic Pro용 실시간 파형(오실로스코프) 플러그인
+# MyStudio 플러그인 (Logic Pro용 AU / VST3)
 
-트랙에 Audio FX로 걸면 들어오는 오디오의 파형을 실시간으로 보여줍니다. 소리는 바꾸지 않고 그대로 통과시킵니다.
+| 플러그인 | 설명 |
+|---|---|
+| **PitchDrift** | 루프의 음정을 무작위로 흔들거나, 그린 곡선대로 움직이는 핑크 이펙트. RANDOMSYNTH 스타일 셰이퍼·랜덤 딜레이·22개 프리셋 포함 |
+| **WaveScope** | 실시간 파형(오실로스코프) 표시 |
 
-## 기능
-- 60fps 실시간 파형 표시 (스테레오는 L+R 모노 합산)
-- **Time**: 화면 가로 폭 1–200 ms
-- **Zoom**: 세로 확대 0.25–16배
-- **Trigger**: 상승 제로크로싱에 맞춰 주기 신호를 화면에 고정
-- **Freeze**: 현재 화면 멈춤
-- 창 크기 조절 가능 (오른쪽 아래 모서리)
+## 다운로드
+GitHub의 **Actions** 탭 → 최신 성공 빌드 → 아래 **Artifacts**의 `Plugins-mac`.
 
-## 준비물 (Mac)
-1. Xcode (App Store) 설치 후 한 번 실행해서 추가 구성요소 설치
-2. CMake: `brew install cmake` (Homebrew 필요)
+## 설치 (Mac)
+1. 받은 zip을 풀고, 안의 `Plugins-mac.zip`도 풀어요.
+2. `.component` 파일들을 `~/Library/Audio/Plug-Ins/Components` 에 넣어요.
+3. 터미널에서 차단 해제:
+   ```
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/PitchDrift.component ~/Library/Audio/Plug-Ins/Components/WaveScope.component
+   ```
+4. Logic Pro → 오디오 트랙 Audio FX → Audio Units → MyStudio.
 
-## 빌드
-```bash
-cd WaveScope
-cmake -B build -G Xcode
+## PitchDrift 사용법
+- **Random 모드**: 곡선 높이 = 그 위치에서 음정이 흔들리는 세기. Amount / Speed / Smooth로 흔들림 성격을 정해요.
+- **Draw 모드**: 곡선 높이 = 음정(반음). 점을 찍고 구간마다 부드럽게 / 직선 / 계단을 고를 수 있어요.
+- 곡선은 Logic 재생 위치(마디)에 맞춰 움직여요.
+- 빈 곳 클릭 = 점 추가, 점 클릭 = 구간 선택, 드래그 = 이동, 더블클릭/우클릭 = 삭제, 노브 더블클릭 = 기본값.
+- **Chaos / Spike**: 랜덤 변화의 간격을 불규칙하게, 가끔 크게 튀게.
+- **Pitch**: Transpose로 음정 전체를 최대 2옥타브 내리기.
+- **Random Delay / Split Shaper**: RANDOMSYNTH의 delay random time wet, randomize delay speed, synth 1(high)/synth 2(bass) volume, waveshape, random waveshape amount/speed.
+- 프리셋은 플러그인 위쪽 메뉴와 Logic의 프리셋 메뉴 둘 다에서 고를 수 있어요.
+- 피치 시프트 처리 때문에 80ms 지연이 생기지만 Logic이 자동으로 보정해요.
+
+## 직접 빌드
+```
+cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
-처음 빌드할 때 JUCE를 자동으로 내려받으므로 몇 분 걸립니다.
-빌드가 끝나면 플러그인이 자동으로 복사됩니다:
-- AU: `~/Library/Audio/Plug-Ins/Components/WaveScope.component`
-- VST3: `~/Library/Audio/Plug-Ins/VST3/WaveScope.vst3`
-
-## Logic Pro에서 쓰기
-1. 검증 테스트(선택): `auval -v aufx Wvsc Mstd` → 마지막에 `AU VALIDATION SUCCEEDED`
-2. Logic Pro 실행 → **Logic Pro > 설정 > Plug-in Manager**에서 WaveScope가 보이지 않거나 실패로 표시되면 선택 후 **Reset & Rescan Selection**
-3. 오디오 트랙 Audio FX 슬롯 → **Audio Units > MyStudio > WaveScope**
-
-## 바꿔 볼 만한 곳
-- 이름/제조사: `CMakeLists.txt`의 `COMPANY_NAME`, `PRODUCT_NAME`, `PLUGIN_MANUFACTURER_CODE`, `PLUGIN_CODE`
-  (코드를 바꾸면 auval 명령의 코드도 같이 바꾸세요)
-- 색상: `Source/PluginEditor.cpp` 맨 위 `waveColour` 등
-- 그리기 로직: `WaveScopeEditor::paint()`
-
-## 구조
-- `PluginProcessor` — 오디오 스레드. 샘플을 락프리 FIFO(`ScopeFifo`)에 넣기만 함 (할당/락 없음)
-- `PluginEditor` — UI 스레드. 60Hz 타이머로 FIFO를 읽어 링 버퍼에 쌓고, 트리거 위치를 찾아 그림.
-  샘플이 픽셀보다 많으면 픽셀 열마다 최소/최대값을 그려서 고주파도 깨지지 않게 표시
+피치 시프트 엔진: [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) (MIT).
