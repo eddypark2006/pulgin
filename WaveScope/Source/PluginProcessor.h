@@ -12,13 +12,14 @@ class ScopeFifo
 public:
     static constexpr int capacity = 1 << 16;
 
-    void push (const float* data, int num) noexcept
+    int push (const float* data, int num) noexcept
     {
         int start1, size1, start2, size2;
         fifo.prepareToWrite (num, start1, size1, start2, size2);
         if (size1 > 0) std::copy (data, data + size1, buffer.begin() + start1);
         if (size2 > 0) std::copy (data + size1, data + size1 + size2, buffer.begin() + start2);
         fifo.finishedWrite (size1 + size2); // 가득 차면 남는 샘플은 버림 (UI가 닫혀 있을 때)
+        return size1 + size2;
     }
 
     int pull (float* dest, int maxNum) noexcept
@@ -74,10 +75,20 @@ public:
     // 화면 설정 (프로젝트에 저장됨)
     struct ViewState
     {
-        std::atomic<int>   theme { 0 }, style { 0 }, thickness { 2 };
+        std::atomic<int>   theme { 0 }, style { 0 }, thickness { 2 }, sync { 0 };
+        std::atomic<int>   width { 860 }, height { 480 };
         std::atomic<bool>  trigger { true }, trail { false };
         std::atomic<float> timeMs { 20.0f }, zoom { 1.0f };
     } view;
+
+    // 호스트 재생 정보 (BPM, 위치) — 블록 끝 시점 기준
+    struct Transport
+    {
+        std::atomic<double>  bpm { 0.0 }, ppqEnd { 0.0 }, secEnd { 0.0 };
+        std::atomic<bool>    playing { false }, hasPpq { false }, hasTime { false };
+        std::atomic<int>     sigNum { 4 }, sigDen { 4 }, numChannels { 2 };
+        std::atomic<int64_t> pushed { 0 };   // FIFO에 실제로 들어간 샘플 수
+    } transport;
 
 private:
     std::atomic<double> currentSampleRate { 48000.0 };

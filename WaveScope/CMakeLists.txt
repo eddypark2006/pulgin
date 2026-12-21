@@ -1,5 +1,5 @@
 juce_add_plugin(WaveScope
-    VERSION                   2.0.0
+    VERSION                   2.1.0
     COMPANY_NAME              "MyStudio"
     PLUGIN_MANUFACTURER_CODE  Mstd
     PLUGIN_CODE               Wvsc
@@ -24,6 +24,7 @@ target_compile_definitions(WaveScope PUBLIC
 target_link_libraries(WaveScope
     PRIVATE
         juce::juce_audio_utils
+        juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
@@ -36,5 +37,5 @@ if(WAVESCOPE_TESTS)
     target_compile_features(WaveScopeTest PRIVATE cxx_std_17)
     target_compile_definitions(WaveScopeTest PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="WaveScope" JUCE_MODAL_LOOPS_PERMITTED=1)
-    target_link_libraries(WaveScopeTest PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
+    target_link_libraries(WaveScopeTest PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
 endif()
