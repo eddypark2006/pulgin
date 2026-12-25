@@ -2,133 +2,112 @@
 
 #include "PluginProcessor.h"
 #include "CurveEditor.h"
+#include "Widgets.h"
 #include "I18n.h"
 
 //==============================================================================
-class PinkLookAndFeel : public juce::LookAndFeel_V4
+// 맨 위: 로우폴리 3D 장면 (레트로) / 미니멀 라인 (모던)
+class HeaderScene : public juce::Component
 {
 public:
-    PinkLookAndFeel();
-
-    void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,
-                           float startAngle, float endAngle, juce::Slider&) override;
-    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
-    void drawButtonText (juce::Graphics&, juce::TextButton&, bool over, bool down) override;
-    void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
-    juce::Font getComboBoxFont (juce::ComboBox&) override { return PD::uiFont (15.0f, true); }
-    juce::Font getPopupMenuFont() override { return PD::uiFont (15.0f); }
-    juce::Font getLabelFont (juce::Label& l) override { return l.getFont(); }
-    void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
-};
-
-//==============================================================================
-class Knob : public juce::Component
-{
-public:
-    Knob (juce::AudioProcessorValueTreeState&, const juce::String& paramId, const juce::String& name, bool vertical);
+    explicit HeaderScene (PitchDriftProcessor& p) : proc (p) {}
     void paint (juce::Graphics&) override;
-    void resized() override;
+    void tick();
+    std::function<void()> onHop;
 
 private:
-    juce::Slider slider;
-    juce::String name, unit;
-    bool vertical = false;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
-};
-
-//==============================================================================
-class SegBar : public juce::Component
-{
-public:
-    explicit SegBar (int count);
-    void setLabels (const juce::StringArray& labels);
-    void paint (juce::Graphics&) override;
-    void resized() override;
-    void setSelected (int index, bool notify = false);
-    int getSelected() const noexcept { return selected; }
-    std::function<void (int)> onChange;
-
-private:
-    juce::OwnedArray<juce::TextButton> buttons;
-    int selected = 0;
-};
-
-//==============================================================================
-class GrainView : public juce::Component
-{
-public:
-    explicit GrainView (PitchDriftProcessor& p) : proc (p) {}
-    void paint (juce::Graphics&) override;
-private:
+    struct Block { float a, b; int v; };
+    std::vector<Block> levelBlocks() const;
     PitchDriftProcessor& proc;
+    juce::Image img { juce::Image::RGB, 640, 85, true };
+    int frame = 0, bunSt = 0, bunFrom = 0;
+    float bunT = 1.0f;
+    std::vector<std::array<float, 3>> stars;
 };
 
-class ScopeView : public juce::Component
+//==============================================================================
+class Page : public juce::Component
 {
 public:
-    explicit ScopeView (PitchDriftProcessor& p) : proc (p) {}
-    void pull();
+    explicit Page (PitchDriftProcessor& p) : proc (p) {}
+    virtual void tick() {}
+    virtual juce::String title() const = 0;
+    virtual juce::String sub() const = 0;
+    virtual const char* stageParam() const { return nullptr; }
     void paint (juce::Graphics&) override;
-private:
+
+protected:
+    PD::Knob& k (const char* id, const char* label);
+    PD::Seg& s (const char* id, const juce::StringArray& labels);
+    void flow (std::initializer_list<juce::Component*>, juce::Rectangle<int> area, int w = 78, int h = 94);
+    void addBox (juce::Rectangle<int> r, const juce::String& t) { boxes.push_back ({ r, t }); }
+    juce::Rectangle<int> boxContent (int i) const { return boxes[(size_t) i].first.reduced (12).withTrimmedTop (16); }
+
     PitchDriftProcessor& proc;
-    std::array<float, 2048> ring {};
-    int writePos = 0;
-    int idleFrames = 1000;
-    std::vector<float> tmp = std::vector<float> (8192);
+    juce::OwnedArray<PD::Knob> knobs;
+    juce::OwnedArray<PD::Seg> segs;
+    std::vector<std::pair<juce::Rectangle<int>, juce::String>> boxes;
+};
+
+//==============================================================================
+class PresetPanel : public juce::Component
+{
+public:
+    explicit PresetPanel (PitchDriftProcessor& p) : proc (p) {}
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+
+private:
+    std::vector<std::pair<juce::Rectangle<float>, int>> hits;
+    PitchDriftProcessor& proc;
 };
 
 //==============================================================================
 class MainPanel : public juce::Component, private juce::Timer
 {
 public:
-    static constexpr int baseW = 1280, baseH = 900;
+    static constexpr int baseW = 1280, baseH = 1048;
 
     explicit MainPanel (PitchDriftProcessor&);
     ~MainPanel() override;
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
+    std::function<void()> onRebuild;   // 언어/테마 바뀜
+    static inline int lastTab = 1;
 
 private:
     void timerCallback() override;
-    void syncFromParams();
-    void applyLanguage();
-    void updatePresetInfo();
-    void updateSelectionInfo();
-    void showToolMessage (const juce::String&);
-    Knob& addKnob (const char* id, const char* name, bool vertical);
-    void styleChip (juce::TextButton&);
-    void layoutBottomVisible (bool visible);
-
-    struct Card { juce::Rectangle<int> r; juce::String title, sub; };
+    void showTab (int);
+    void toast (const juce::String& big, const juce::String& small);
+    void tool (const juce::String&);
+    void updatePresetText();
 
     PitchDriftProcessor& proc;
+    HeaderScene scene;
+    PD::Seg langSeg, themeSeg;
+    PD::Chip prevBtn, nextBtn, nameBtn;
+    juce::String presetDesc;
 
-    SegBar langSeg { 2 };
-    juce::ComboBox presetBox;
-    juce::TextButton prevBtn { "<" }, nextBtn { ">" };
-    juce::Label descLabel, hintLabel, selInfo, infoLabel;
-
-    SegBar modeSeg { 2 }, lockSeg { 3 }, lenSeg { 5 }, snapSeg { 4 }, shapeSeg { 3 }, dirSeg { 3 };
-    SegBar satSeg { 3 }, clipSeg { 3 }, quantSeg { 4 };
-    juce::TextButton dupBtn, shiftLBtn, shiftRBtn, bigBtn, applyAllBtn, deselBtn;
     CurveEditor curve;
-    GrainView grainView;
-    ScopeView scopeView;
+    PD::Seg modeSeg, lockSeg, lenSeg, snapSeg, shapeSeg;
+    juce::OwnedArray<PD::Chip> tools;
+    PD::Chip applyAll;
 
-    juce::OwnedArray<Knob> knobs;
-    std::map<juce::String, Knob*> knobById;
-    juce::OwnedArray<juce::TextButton> quickBtns;
+    std::unique_ptr<PD::Knob> mixKnob, outKnob;
+    juce::OwnedArray<PD::Chip> chain;
+    juce::OwnedArray<PD::Chip> tabBtns;
+    juce::OwnedArray<Page> pages;
+    juce::OwnedArray<PD::Chip> stageChips;
+    juce::StringArray chainNames;
+    PresetPanel presetPanel;
 
-    std::vector<Card> cards;
-    juce::Rectangle<int> masterMeter, loMeter, hiMeter;
-    juce::Rectangle<int> lockLabelArea, shapeLabelArea, quickLabelArea, dirLabelArea, chaosLabelArea, bassLabelArea, highLabelArea;
-
+    juce::Rectangle<int> curveCard, masterCard, chainCard, tabCard, hudArea, gaugeArea, powerArea;
+    int tab = 1, lastPresetCounter = -1, toastFrames = 0, hopFrames = 0;
+    juce::String toastBig, toastSmall, info;
+    float level = 0.0f;
     bool bigView = false;
-    int lastPresetCounter = -1, lastMode = -1;
-    float meterVal = 0.0f;
-    int clipHold = 0, toolMsgFrames = 0;
-    juce::String toolMsg;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainPanel)
 };
@@ -142,7 +121,8 @@ public:
     void resized() override;
 
 private:
-    PinkLookAndFeel lnf;
+    void rebuild();
+    PitchDriftProcessor& proc;
     std::unique_ptr<MainPanel> panel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PitchDriftEditor)

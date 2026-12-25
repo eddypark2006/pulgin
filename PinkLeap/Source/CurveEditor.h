@@ -2,6 +2,7 @@
 
 #include "PluginProcessor.h"
 #include "I18n.h"
+#include "Theme.h"
 
 namespace PD
 {

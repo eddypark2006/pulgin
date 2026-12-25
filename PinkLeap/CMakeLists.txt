@@ -10,13 +10,20 @@ juce_add_plugin(PinkLeap
     NEEDS_MIDI_OUTPUT         FALSE
     COPY_PLUGIN_AFTER_BUILD   TRUE)
 
+juce_add_binary_data(PinkLeapFonts SOURCES
+    Fonts/Galmuri11-sub.ttf
+    Fonts/PressStart2P.ttf
+    Fonts/SpaceGrotesk-Medium.ttf)
+
 target_sources(PinkLeap PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
     Source/Presets.cpp
     Source/CurveEditor.cpp
     Source/I18n.cpp
-    Source/Dsp.cpp)
+    Source/Dsp.cpp
+    Source/Theme.cpp
+    Source/Widgets.cpp)
 
 target_compile_features(PinkLeap PRIVATE cxx_std_17)
 
@@ -30,6 +37,7 @@ target_link_libraries(PinkLeap
         juce::juce_audio_utils
         juce::juce_dsp
         signalsmith-stretch
+        PinkLeapFonts
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
@@ -46,12 +54,14 @@ if(PITCHDRIFT_TESTS)
         Source/Presets.cpp
         Source/CurveEditor.cpp
         Source/I18n.cpp
-        Source/Dsp.cpp)
+        Source/Dsp.cpp
+        Source/Theme.cpp
+        Source/Widgets.cpp)
     target_compile_features(PinkLeapTest PRIVATE cxx_std_17)
     target_compile_definitions(PinkLeapTest PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
         JucePlugin_Name="Pink Leap" PITCHDRIFT_TEST=1 JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(PinkLeapTest PRIVATE
-        juce::juce_audio_utils juce::juce_dsp signalsmith-stretch
+        juce::juce_audio_utils juce::juce_dsp signalsmith-stretch PinkLeapFonts
         juce::juce_recommended_config_flags)
 endif()

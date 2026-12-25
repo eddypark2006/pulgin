@@ -252,126 +252,105 @@ void CurveEditor::clearSelection()
 }
 
 //==============================================================================
+static const char* const bunnyRows[] = { "..BB...BB..", ".BWB...BWB.", ".BPB...BPB.", ".BWB...BWB.", ".BWWBBBWWB.", "BWWWWWWWWWB", "BWKWWWWWKWB", "BWWWWPWWWWB", "BWPWWWWWPWB", ".BWWWWWWWB.", "..BWB.BWB.." };
+
+void drawBunny (juce::Graphics& g, float x, float y, float sc)
+{
+    for (int j = 0; j < 11; ++j)
+        for (int i = 0; i < 11; ++i)
+        {
+            const char c = bunnyRows[j][i];
+            if (c == '.') continue;
+            g.setColour (c == 'W' ? juce::Colours::white : c == 'P' ? juce::Colour (0xffff9cc6) : juce::Colour (0xff6e1238));
+            g.fillRect (std::round (x + i * sc), std::round (y + j * sc), sc, sc);
+        }
+}
+
 void CurveEditor::paint (juce::Graphics& g)
 {
+    const auto& th = PD::theme();
+    const bool retro = th.retro;
     const auto bounds = getLocalBounds().toFloat();
-    g.setColour (Colours::canvas);
-    g.fillRoundedRectangle (bounds, 12.0f);
+    g.setColour (th.plot);
+    if (retro) g.fillRect (bounds); else g.fillRoundedRectangle (bounds, 12.0f);
 
     const auto pr = plot();
     const float L = lengthBeats();
     const bool R = shownMode == 0;
 
-    // 그리드 (16분음표 / 박 / 마디) - 너무 촘촘하면 생략
     const float px16 = xFor (0.25f) - xFor (0.0f);
     for (int i = 0; i <= (int) (L * 4); ++i)
     {
         const bool isBar = i % 16 == 0, isBeat = i % 4 == 0;
         if (! isBar && ! isBeat && px16 < 4.0f) continue;
         if (! isBar && isBeat && px16 * 4.0f < 5.0f) continue;
-        const float x = std::round (xFor (i / 4.0f)) + 0.5f;
-        g.setColour (i % 16 == 0 ? juce::Colour (0xfff4a9c8) : i % 4 == 0 ? Colours::pinkGrid2 : juce::Colour (0xffffe8f1));
-        g.drawVerticalLine ((int) x, pr.getY(), pr.getBottom());
+        const float x = std::round (xFor (i / 4.0f));
+        g.setColour (isBar ? th.grid3 : isBeat ? th.grid2 : th.grid1);
+        g.fillRect (x, pr.getY(), isBar && retro ? 2.0f : 1.0f, pr.getHeight());
     }
 
-    g.setFont (uiFont (11.0f));
-    // 키 고정 칸 (5도·4도)
-    if (! R && lockMode() != 0)
-    {
-        for (auto v : PD::lockSteps (lockMode()))
+    g.setFont (retro ? PD::fontPixel (7.0f) : PD::fontNum (11.0f));
+    if (! R && lockMode() == 2)
+        for (auto v : PD::lockSteps (2))
         {
             if (std::abs (v) > 24.0f || std::fmod (std::abs (v), 12.0f) < 0.01f) continue;
-            const float y = std::round (yFor (v)) + 0.5f;
-            juce::Path ln, dashed;
-            ln.startNewSubPath (pr.getX(), y);
-            ln.lineTo (pr.getRight(), y);
-            const float dash[] = { 3.0f, 3.0f };
-            juce::PathStrokeType (1.0f).createDashedStroke (dashed, ln, dash, 2);
-            g.setColour (juce::Colour (0xffffc2da));
-            g.fillPath (dashed);
-            g.setColour (juce::Colour (0xfff0a5c4));
-            g.drawText ((v > 0 ? "+" : "") + juce::String ((int) v), juce::Rectangle<float> (pr.getRight() - 26, y - 13, 24, 12), juce::Justification::centredRight);
+            const float y = std::round (yFor (v));
+            g.setColour (th.grid2);
+            for (float x = pr.getX(); x < pr.getRight(); x += 6.0f) g.fillRect (x, y, 3.0f, 1.0f);
         }
-    }
     struct Ln { float v; const char* label; };
     const std::vector<Ln> lines = R ? std::vector<Ln> { { -1, "" }, { -0.5f, "" }, { 0, "0" }, { 0.5f, "50%" }, { 1, "100%" } }
                                     : std::vector<Ln> { { -24, "-24" }, { -12, "-12" }, { 0, "0" }, { 12, "+12" }, { 24, "+24" } };
     for (auto& l : lines)
     {
         const float y = std::round (yFor (l.v));
-        g.setColour (juce::exactlyEqual (l.v, 0.0f) ? juce::Colour (0xfff4a9c8) : (! R && lockMode() != 0) ? juce::Colour (0xfff9b8d2) : Colours::pinkGrid);
-        g.drawHorizontalLine ((int) y, pr.getX(), pr.getRight());
-        g.setColour (Colours::pinkLabel);
-        g.drawText (l.label, juce::Rectangle<float> (2, y - 7, 30, 14), juce::Justification::centredLeft);
+        const bool zero = juce::exactlyEqual (l.v, 0.0f);
+        g.setColour (zero ? th.grid3 : th.grid2);
+        g.fillRect (pr.getX(), y, pr.getWidth(), zero && retro ? 2.0f : 1.0f);
+        g.setColour (th.retro ? th.sub : juce::Colour (0xff62626b));
+        g.drawText (l.label, juce::Rectangle<float> (2, y - 7, 32, 14), juce::Justification::centredLeft);
     }
-
-    g.setColour (Colours::pinkMuted);
     const float barPx = xFor (4.0f) - xFor (0.0f);
     for (int m = 0; m < (int) (L / 4); ++m)
         if (barPx > 40.0f || m % 4 == 0)
-            g.drawText (juce::String (m + 1) + (isEnglish() ? "" : tr ("bar")), juce::Rectangle<float> (xFor (m * 4.0f) + 4, pr.getBottom() + 2, 60, 16), juce::Justification::centredLeft);
+            g.drawText (juce::String (m + 1), juce::Rectangle<float> (xFor (m * 4.0f) + 4, pr.getBottom() + 3, 40, 14), juce::Justification::centredLeft);
 
     if (pts.size() < 2) return;
 
-    // 선택 구간 강조
     if (selected >= 0 && selected < (int) pts.size() - 1)
     {
         const float x0 = xFor (pts[(size_t) selected].x), x1 = xFor (pts[(size_t) selected + 1].x);
-        g.setColour (Colours::pink.withAlpha (0.08f));
+        g.setColour (th.accent.withAlpha (0.07f));
         g.fillRect (x0, pr.getY(), x1 - x0, pr.getHeight());
     }
 
     const float amt = R ? 1.0f : proc.apvts.getRawParameterValue (ID::dAmount)->load() / 100.0f;
-    auto curveY = [&] (float beat) { return yFor (PD::evaluate (pts, beat) * amt); };
-
-    auto segmentPath = [&] (float b0, float b1, float sign)
+    const int lock = lockMode();
+    auto valueAt = [&] (float beat, float sign)
     {
-        juce::Path path;
-        const float x0 = xFor (b0), x1 = xFor (b1);
-        bool first = true;
-        for (float x = x0; ; x += 1.5f)
-        {
-            const float xx = juce::jmin (x, x1);
-            const float beat = beatFor (xx) - (xx >= x1 ? 1.0e-4f : 0.0f);
-            const float y = yFor (sign * PD::evaluate (pts, beat) * amt);
-            if (first) path.startNewSubPath (xx, y); else path.lineTo (xx, y);
-            first = false;
-            if (xx >= x1) break;
-        }
-        return path;
+        float v = sign * PD::evaluate (pts, beat) * amt;
+        if (! R && PD::shapeAt (pts, beat) == Step) v = PD::quantizeLock (v, lock);
+        return v;
     };
 
-    // 채우기
+    // 채우기 + 선
+    juce::Path line, fill;
+    fill.startNewSubPath (pr.getX(), yFor (0));
+    for (float x = pr.getX(); x <= pr.getRight(); x += 1.0f)
     {
-        juce::Path fill;
-        if (R)
-        {
-            fill = segmentPath (0.0f, L, 1.0f);
-            for (float x = pr.getRight(); x >= pr.getX(); x -= 1.5f)
-                fill.lineTo (x, yFor (-PD::evaluate (pts, beatFor (x))));
-            fill.closeSubPath();
-        }
-        else
-        {
-            fill.startNewSubPath (pr.getX(), yFor (0));
-            for (float x = pr.getX(); x <= pr.getRight(); x += 1.5f)
-                fill.lineTo (x, curveY (beatFor (x)));
-            fill.lineTo (pr.getRight(), yFor (0));
-            fill.closeSubPath();
-        }
-        g.setColour (Colours::pink.withAlpha (R ? 0.12f : 0.13f));
-        g.fillPath (fill);
+        const float y = yFor (valueAt (beatFor (x), 1.0f));
+        if (x <= pr.getX()) line.startNewSubPath (x, y); else line.lineTo (x, y);
+        fill.lineTo (x, y);
     }
+    if (R)
+        for (float x = pr.getRight(); x >= pr.getX(); x -= 1.0f) fill.lineTo (x, yFor (valueAt (beatFor (x), -1.0f)));
+    else fill.lineTo (pr.getRight(), yFor (0));
+    fill.closeSubPath();
+    g.setColour (th.accent.withAlpha (retro ? 0.12f : 0.14f));
+    g.fillPath (fill);
 
     if (R)
     {
-        juce::Path mirror = segmentPath (0.0f, L, -1.0f), dashed;
-        const float dash[] = { 4.0f, 4.0f };
-        juce::PathStrokeType (1.5f).createDashedStroke (dashed, mirror, dash, 2);
-        g.setColour (juce::Colour (0xffffb3d1));
-        g.fillPath (dashed);
-
-        // 실제 흔들린 기록
         juce::Path tr;
         bool pen = false;
         for (int j = 0; j < (int) trace.size(); ++j)
@@ -382,72 +361,107 @@ void CurveEditor::paint (juce::Graphics& g)
             if (pen) tr.lineTo (pr.getX() + j, y); else tr.startNewSubPath (pr.getX() + j, y);
             pen = true;
         }
-        g.setColour (Colours::pinkDark);
+        g.setColour (th.deep);
         g.strokePath (tr, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved));
     }
 
-    // 구간별 선
-    g.setFont (uiFont (10.0f));
-    for (int i = 0; i + 1 < (int) pts.size(); ++i)
+    if (retro)
     {
-        const bool sel = i == selected;
-        g.setColour (sel ? Colours::pinkDark : Colours::pink);
-        g.strokePath (segmentPath (pts[(size_t) i].x, pts[(size_t) i + 1].x, 1.0f),
-                      juce::PathStrokeType (sel ? 3.5f : 2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-        const float x0 = xFor (pts[(size_t) i].x), x1 = xFor (pts[(size_t) i + 1].x);
-        if (x1 - x0 > 40)
+        g.setColour (th.accent);
+        float py = yFor (valueAt (beatFor (pr.getX()), 1.0f));
+        for (float x = pr.getX(); x <= pr.getRight(); x += 1.0f)
         {
-            g.setColour (sel ? Colours::pinkDark : Colours::pinkLabel);
-            g.drawText (shapeName (pts[(size_t) i].shape), juce::Rectangle<float> (x0, pr.getY() + 22, x1 - x0, 14), juce::Justification::centred);
+            const float y = yFor (valueAt (beatFor (x), 1.0f));
+            g.fillRect (std::round (x) - 1.0f, std::round (juce::jmin (y, py)) - 1.0f, 3.0f, juce::jmax (3.0f, std::abs (y - py) + 2.0f));
+            py = y;
         }
     }
+    else
+    {
+        g.setColour (th.accent.withAlpha (0.25f));
+        g.strokePath (line, juce::PathStrokeType (7.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (th.accent);
+        g.strokePath (line, juce::PathStrokeType (2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    // 옥타브가 바뀌는 곳의 점프 궤적
+    if (! R)
+        for (size_t i = 0; i + 1 < pts.size(); ++i)
+        {
+            if (pts[i].shape != Step || pts[i + 1].x >= L - 1.0e-3f) continue;
+            const float ya = PD::quantizeLock (pts[i].y * amt, lock), yb = PD::quantizeLock (pts[i + 1].y * amt, lock);
+            if (std::abs (ya - yb) < 0.5f) continue;
+            const float xm = xFor (pts[i + 1].x), x0 = xm - 14, x1 = xm + 14, y0 = yFor (ya), y1 = yFor (yb), pk = juce::jmin (y0, y1) - 22;
+            g.setColour (retro ? th.sub : juce::Colour (0xff5a5a64));
+            for (int k = 1; k < 12; k += 2)
+            {
+                const float f = k / 12.0f, x = x0 + (x1 - x0) * f, y = (1 - f) * (1 - f) * y0 + 2 * (1 - f) * f * pk + f * f * y1;
+                const float sz = retro ? 4.0f : 2.5f;
+                g.fillRect (std::round (x - sz * 0.5f), std::round (y - sz * 0.5f), sz, sz);
+            }
+        }
 
     // 점
     for (int i = 0; i < (int) pts.size(); ++i)
     {
         const bool hot = i == dragging || i == selected;
-        const float r = hot ? 7.0f : (pts.size() > 40 ? 3.5f : 5.5f);
         const juce::Point<float> c (xFor (pts[(size_t) i].x), pointY (pts[(size_t) i]));
-        g.setColour (i == selected ? Colours::pink : juce::Colours::white);
-        g.fillEllipse (c.x - r, c.y - r, r * 2, r * 2);
-        g.setColour (hot ? Colours::pinkDark : Colours::pinkDeep);
-        g.drawEllipse (c.x - r, c.y - r, r * 2, r * 2, 2.5f);
+        if (retro)
+        {
+            const float r = hot ? 7.0f : (pts.size() > 40 ? 4.0f : 6.0f);
+            g.setColour (i == selected ? th.berry : juce::Colours::white);
+            g.fillRect (c.x - r, c.y - r, r * 2, r * 2);
+            g.setColour (th.accent);
+            g.drawRect (c.x - r, c.y - r, r * 2, r * 2, 3.0f);
+        }
+        else
+        {
+            const float r = hot ? 7.0f : (pts.size() > 40 ? 3.5f : 5.5f);
+            g.setColour (i == selected ? juce::Colours::white : th.plot);
+            g.fillEllipse (c.x - r, c.y - r, r * 2, r * 2);
+            g.setColour (th.accent);
+            g.drawEllipse (c.x - r, c.y - r, r * 2, r * 2, 2.0f);
+        }
     }
 
-    // 재생 위치
-    const float px = xFor (proc.uiBeat.load());
-    g.setColour (Colours::pinkDark.withAlpha (0.45f));
-    g.drawLine (px, pr.getY(), px, pr.getBottom(), 1.5f);
+    // 재생 위치 + 토끼 / 빛나는 점
+    const float beatNow = proc.uiBeat.load();
+    const float px = xFor (beatNow);
+    g.setColour (retro ? th.soft : juce::Colour (0xff34343d));
+    g.fillRect (std::round (px), pr.getY(), retro ? 2.0f : 1.0f, pr.getHeight());
+    {
+        const float semis = juce::jlimit (-24.0f, 24.0f, proc.uiSemis.load());
+        const float step = std::fmod (beatNow * 4.0f, 1.0f);
+        const float lift = proc.uiPlaying.load() ? std::sin (juce::MathConstants<float>::pi * step) * (retro ? 10.0f : 6.0f) : 0.0f;
+        const float y = yFor (R ? 0.0f : semis);
+        if (retro) drawBunny (g, px - 16.5f, y - 35.0f - lift, 3.0f);
+        else
+        {
+            juce::ColourGradient glow (th.accent.withAlpha (0.9f), px, y - lift, th.accent.withAlpha (0.0f), px + 14, y - lift, true);
+            g.setGradientFill (glow);
+            g.fillEllipse (px - 14, y - lift - 14, 28, 28);
+            g.setColour (juce::Colours::white);
+            g.fillEllipse (px - 3.5f, y - lift - 3.5f, 7, 7);
+        }
+    }
 
-    // 값 표시 말풍선
     juce::String txt;
     if (dragging >= 0 && moved && dragging < (int) pts.size())
     {
         const auto& p = pts[(size_t) dragging];
-        const juce::String where = isEnglish()
-            ? "bar " + juce::String ((int) (p.x / 4) + 1) + " beat " + juce::String (std::fmod (p.x, 4.0f) + 1.0f, 2)
-            : juce::String ((int) (p.x / 4) + 1) + tr ("bar") + " " + juce::String (std::fmod (p.x, 4.0f) + 1.0f, 2) + tr ("beat");
-        txt = R ? tr ("depth") + " " + juce::String (juce::roundToInt (p.y * 100)) + "% / " + where
-                : (p.y >= 0 ? "+" : "") + juce::String ((int) p.y) + " st / " + where;
+        txt = R ? juce::String (juce::roundToInt (p.y * 100)) + "%" : (p.y >= 0 ? "+" : "") + juce::String ((int) p.y) + " st";
     }
     else
     {
         float total = proc.uiSemis.load();
         if (std::abs (total) < 0.005f) total = 0.0f;
         txt = (total >= 0 ? "+" : "") + juce::String (total, 2) + " st";
-        const int tp = (int) proc.apvts.getRawParameterValue (ID::transpose)->load();
-        if (tp != 0) txt << "  (Transpose " << tp << ")";
     }
-    g.setFont (uiFont (13.0f, true));
+    g.setFont (retro ? PD::fontPixel (8.0f) : PD::fontNum (13.0f));
     const float tw = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), txt) + 18.0f;
     const juce::Rectangle<float> bubble (pr.getRight() - tw, pr.getY() + 2, tw, 22);
-    g.setColour (Colours::pink);
-    g.fillRoundedRectangle (bubble, 11.0f);
-    g.setColour (juce::Colours::white);
+    g.setColour (th.accent);
+    if (retro) g.fillRect (bubble); else g.fillRoundedRectangle (bubble, 11.0f);
+    g.setColour (th.onInk);
     g.drawText (txt, bubble, juce::Justification::centred);
-
-    g.setFont (uiFont (12.0f, true));
-    g.setColour (Colours::pinkMuted);
-    g.drawText (R ? "Random" : "Draw", juce::Rectangle<float> (pr.getX() + 6, pr.getY() + 4, 80, 16), juce::Justification::centredLeft);
 }

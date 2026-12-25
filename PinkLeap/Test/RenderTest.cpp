@@ -106,7 +106,7 @@ int main (int argc, char** argv)
             proc.prepareToPlay (sr, block);
             const juce::File wav ("/tmp/vc.wav");
             bool loaded = wav.existsAsFile() && proc.loadSample (wav);
-            proc.setParam (ID::onChop, 1); proc.setParam (ID::cStyle, 1);
+            proc.setParam (PD::ID::onChop, 1); proc.setParam (PD::ID::cStyle, 1);
             render (proc, sr, block, 0.2, false);
             proc.applyCellPattern ("vocal", {});
             const auto r = render (proc, sr, block, 4.0, false);
@@ -186,13 +186,21 @@ int main (int argc, char** argv)
         PitchDriftProcessor proc;
         proc.setPlayConfigDetails (2, 2, sr, block);
         proc.prepareToPlay (sr, block);
-        for (auto [prog, file, en] : { std::tuple { 1, "grit_ko", false }, std::tuple { 38, "random_ko", false }, std::tuple { 6, "grain_en", true } })
+        juce::File vc ("/tmp/vc.wav");
+        if (vc.existsAsFile()) proc.loadSample (vc);
+        for (auto [prog, file, en, retro, tabIdx] : { std::tuple { 1, "retro_chop_ko", false, true, 4 }, std::tuple { 6, "modern_grain_ko", false, false, 1 },
+                                                     std::tuple { 38, "retro_punch_en", true, true, 5 }, std::tuple { 12, "modern_chop_en", true, false, 4 },
+                                                     std::tuple { 3, "retro_mod_ko", false, true, 3 }, std::tuple { 20, "modern_fx_ko", false, false, 2 } })
         {
             PD::setEnglish (en);
+            proc.uiTheme = retro ? "retro" : "modern";
+            MainPanel::lastTab = tabIdx;
             proc.setCurrentProgram (prog);
+            proc.setParam (PD::ID::onChop, 1.0f);
+            if (! retro && tabIdx == 4) proc.setParam (PD::ID::cStyle, 1.0f);
             render (proc, sr, block, 1.3, false);
             std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
-            ed->setSize (1280, 900);
+            ed->setSize (1280, 1048);
             ed->setVisible (true);
             for (int k = 0; k < 20; ++k)
             {
