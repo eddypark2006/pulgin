@@ -188,16 +188,14 @@ int main (int argc, char** argv)
         proc.prepareToPlay (sr, block);
         juce::File vc ("/tmp/vc.wav");
         if (vc.existsAsFile()) proc.loadSample (vc);
-        for (auto [prog, file, en, retro, tabIdx] : { std::tuple { 1, "retro_chop_ko", false, true, 4 }, std::tuple { 6, "modern_grain_ko", false, false, 1 },
-                                                     std::tuple { 38, "retro_punch_en", true, true, 5 }, std::tuple { 12, "modern_chop_en", true, false, 4 },
-                                                     std::tuple { 3, "retro_mod_ko", false, true, 3 }, std::tuple { 20, "modern_fx_ko", false, false, 2 } })
+        for (auto [prog, file, en, retro, tabIdx] : { std::tuple { 20, "retro_chop_ko", false, true, 4 }, std::tuple { 13, "modern_grain_ko", false, false, 1 },
+                                                     std::tuple { 34, "retro_punch_en", true, true, 5 }, std::tuple { 26, "modern_chop_en", true, false, 4 },
+                                                     std::tuple { 37, "retro_mod_ko", false, true, 3 }, std::tuple { 45, "modern_fx_ko", false, false, 2 } })
         {
             PD::setEnglish (en);
             proc.uiTheme = retro ? "retro" : "modern";
             MainPanel::lastTab = tabIdx;
             proc.setCurrentProgram (prog);
-            proc.setParam (PD::ID::onChop, 1.0f);
-            if (! retro && tabIdx == 4) proc.setParam (PD::ID::cStyle, 1.0f);
             render (proc, sr, block, 1.3, false);
             std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
             ed->setSize (1280, 1048);

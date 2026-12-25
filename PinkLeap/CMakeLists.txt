@@ -1,5 +1,5 @@
 juce_add_plugin(PinkLeap
-    VERSION                   2.1.0
+    VERSION                   3.0.0
     COMPANY_NAME              "MyStudio"
     PLUGIN_MANUFACTURER_CODE  Mstd
     PLUGIN_CODE               Pdft
