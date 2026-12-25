@@ -180,6 +180,32 @@ int main (int argc, char** argv)
         std::printf ("variable block sizes: %s\n", fin ? "OK" : "FAIL");
     }
 
+    // 4b) auval 비슷한 조건: 모노, 여러 샘플레이트, 큰 블록, 모든 단계 켬
+    for (int chs : { 1, 2 })
+        for (double rate : { 44100.0, 96000.0, 192000.0 })
+        {
+            PitchDriftProcessor proc;
+            proc.setPlayConfigDetails (chs, chs, rate, 512);
+            proc.prepareToPlay (rate, 512);
+            for (auto id : { PD::ID::onChop, PD::ID::onGrit, PD::ID::onGrain, PD::ID::onFx, PD::ID::onPunch, PD::ID::onDly })
+                proc.setParam (id, 1.0f);
+            proc.setParam (PD::ID::cStyle, 1.0f);
+            juce::AudioBuffer<float> b (chs, 8192);
+            juce::MidiBuffer mm;
+            bool fin = true;
+            for (int k = 0; k < 60; ++k)
+            {
+                const int sz = k % 3 == 0 ? 8192 : k % 3 == 1 ? 4096 : 17;
+                b.setSize (chs, sz, false, false, true);
+                for (int c = 0; c < chs; ++c) for (int i = 0; i < sz; ++i) b.setSample (c, i, std::sin (i * 0.05f) * 0.5f);
+                proc.processBlock (b, mm);
+                for (int c = 0; c < chs; ++c) for (int i = 0; i < sz; ++i) fin &= std::isfinite (b.getSample (c, i));
+            }
+            proc.releaseResources();
+            ok &= fin;
+            std::printf ("auval-like ch=%d sr=%.0f: %s\n", chs, rate, fin ? "OK" : "FAIL");
+        }
+
     // 5) 에디터 화면 스냅샷
     if (argc > 1)
     {

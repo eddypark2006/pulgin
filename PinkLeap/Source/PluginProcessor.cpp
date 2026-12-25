@@ -522,7 +522,7 @@ void PitchDriftProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     spawnCountdown = 0.0;
     for (auto& g : grains) g.active = false;
 
-    grainDly.prepare (spec);
+    grainDly.prepare ({ sr, (juce::uint32) maxBlock, 2 });   // 모노 트랙에서도 L/R 두 채널을 씀
     grainDly.setMaximumDelayInSamples ((int) (sr * 2.5));
     grainDly.reset();
     grainLag = 0.0;
