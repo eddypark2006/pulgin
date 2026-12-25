@@ -577,8 +577,8 @@ void MainPanel::paint (juce::Graphics& g)
         g.fillEllipse (dot.x - 2.2f * sx, dot.y - 2.2f * sx, 4.4f * sx, 4.4f * sx);
 
         juce::AttributedString word;
-        word.append ("Pitch", logoFont (28.0f), Colours::pinkDeep);
-        word.append ("Drift", logoFont (28.0f), Colours::pinkSoft);
+        word.append ("Pink ", logoFont (28.0f), Colours::pinkDeep);
+        word.append ("Leap", logoFont (28.0f), Colours::pinkSoft);
         word.draw (g, { 74, 18, 200, 36 });
         g.setFont (uiFont (12.0f));
         g.setColour (Colours::pinkLabel);
@@ -590,7 +590,7 @@ void MainPanel::paint (juce::Graphics& g)
         g.drawRoundedRectangle (pill, 11.0f, 1.0f);
         g.setColour (Colours::pinkLabel);
         g.setFont (uiFont (12.0f));
-        g.drawText ("v2.0", pill, juce::Justification::centred);
+        g.drawText ("v2.1", pill, juce::Justification::centred);
     }
 
     for (auto& c : cards)

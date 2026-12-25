@@ -2,7 +2,7 @@
 
 | 플러그인 | 설명 |
 |---|---|
-| **PitchDrift** v2 | 옥타브 점프 중심 피치 이펙트. 키 고정, 그릿(거친 질감), 그레인, 마스터 Mix/Output, 한/영 전환, 프리셋 47개 |
+| **Pink Leap** v2.1 (구 PitchDrift) | 옥타브 점프 중심 피치 이펙트. 키 고정, 그릿(거친 질감), 그레인, 마스터 Mix/Output, 한/영 전환, 프리셋 47개 |
 | **WaveScope** | 실시간 파형 표시 (v2.1: 컬러 12종 + 레트로 스킨 6종, 스타일 9종 — Line·Glow·Filled·Mirror·Bars·Dots·Stereo·Vectorscope·Spectrum, BPM 동기화(1/16~4마디), 재생 시간·마디·BPM 표시, 크기 S/M/L/XL) |
 
 ## 다운로드
@@ -13,11 +13,11 @@ GitHub의 **Actions** 탭 → 최신 성공 빌드 → 아래 **Artifacts**의 `
 2. `.component` 파일들을 `~/Library/Audio/Plug-Ins/Components` 에 넣어요.
 3. 터미널에서 차단 해제:
    ```
-   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/PitchDrift.component ~/Library/Audio/Plug-Ins/Components/WaveScope.component
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"Pink Leap.component" ~/Library/Audio/Plug-Ins/Components/WaveScope.component
    ```
 4. Logic Pro → 오디오 트랙 Audio FX → Audio Units → MyStudio.
 
-## PitchDrift 사용법
+## Pink Leap 사용법
 - **Random 모드**: 곡선 높이 = 그 위치에서 음정이 흔들리는 세기. Amount / Speed / Smooth로 흔들림 성격을 정해요.
 - **Draw 모드**: 곡선 높이 = 음정(반음). 점을 찍고 구간마다 부드럽게 / 직선 / 계단을 고를 수 있어요.
 - 곡선은 Logic 재생 위치(마디)에 맞춰 움직여요.

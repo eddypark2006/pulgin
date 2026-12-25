@@ -361,6 +361,86 @@ juce::AudioProcessorValueTreeState::ParameterLayout PitchDriftProcessor::createL
     pct (ID::gWidth, "Grain Width", 60.0f);
     choice (ID::gQuant, "Grain Pitch Mode", { "Free", "Semitones", "Octaves", "Fifths" }, 2);
 
+    choice (ID::gSpeed, "Grain Speed", { "1x", "1/2", "1/4", "Freeze" }, 0);
+    pct (ID::gEnv, "Grain Envelope", 100.0f);
+    pct (ID::gHum, "Grain Humanize", 10.0f);
+    choice (ID::gDly, "Grain Delay Time", { "1/16", "1/8", "3/16", "1/4" }, 1);
+    pct (ID::gDMix, "Grain Delay Mix", 0.0f);
+
+    // 3.0: 체인
+    auto onOff = [&] (const char* id, const char* name, bool def) { ps.push_back (std::make_unique<juce::AudioParameterBool> (pid (id), name, def)); };
+    onOff (ID::onPitch, "Pitch On", true);
+    onOff (ID::onChop, "Chop On", false);
+    onOff (ID::onGrit, "Grit On", false);
+    onOff (ID::onGrain, "Grain On", false);
+    onOff (ID::onFx, "FX On", false);
+    onOff (ID::onPunch, "Punch On", false);
+    onOff (ID::onDly, "Delay/Split On", false);
+
+    // FX
+    const juce::StringArray fxTypes { "Bit Reducer", "Chorus", "Distortion", "Filter", "Phaser", "Reverb", "Delay" };
+    choice (ID::fxAType, "FX A Type", fxTypes, 4);
+    pct (ID::fxAAmt, "FX A Amount", 60.0f);
+    pct (ID::fxAMix, "FX A Mix", 50.0f);
+    choice (ID::fxBType, "FX B Type", fxTypes, 5);
+    pct (ID::fxBAmt, "FX B Amount", 50.0f);
+    pct (ID::fxBMix, "FX B Mix", 30.0f);
+    pct (ID::mComp, "Polish Comp", 20.0f);
+    {
+        Range r (20.0f, 500.0f, 1.0f); r.setSkewForCentre (100.0f);
+        custom (ID::mLow, "Polish Low Cut", r, 20.0f, [] (float v, int) { return v <= 20.5f ? juce::String ("Off") : juce::String (juce::roundToInt (v)) + " Hz"; });
+        Range h (1000.0f, 20000.0f, 10.0f); h.setSkewForCentre (5000.0f);
+        custom (ID::mHigh, "Polish High Cut", h, 20000.0f, [] (float v, int) { return v >= 19900.0f ? juce::String ("Open") : juce::String (v / 1000.0f, 1) + " kHz"; });
+    }
+
+    // Mod
+    const juce::StringArray targets { "Grain Mix", "Grain Size", "Grit Drive", "Chop Mix", "FX A Mix", "Volume" };
+    choice (ID::lfoRate, "LFO Rate", { "1/4", "1/2", "1 Bar", "2 Bars", "4 Bars" }, 2);
+    pct (ID::lfoDepth, "LFO Depth", 0.0f);
+    choice (ID::lfoTgt, "LFO Target", targets, 0);
+    pct (ID::m1, "Macro 1", 50.0f);
+    pct (ID::m2, "Macro 2", 50.0f);
+    choice (ID::m1Tgt, "Macro 1 Target", targets, 0);
+    choice (ID::m2Tgt, "Macro 2 Target", targets, 4);
+    pct (ID::mHum, "Macro Humanize", 0.0f);
+
+    // Chop
+    choice (ID::cStyle, "Chop Style", { "Granular", "Dry" }, 0);
+    choice (ID::cMode, "Chop Mode", { "Step", "Hold", "Keys" }, 0);
+    choice (ID::cRate, "Chop Rate", { "1/16", "1/8", "1/4" }, 0);
+    choice (ID::cCells, "Chop Cells", { "16", "32" }, 0);
+    choice (ID::cChoke, "Chop Voices", { "Choke", "Overlap" }, 0);
+    choice (ID::cCap, "Chop Capture", { "1 Bar", "2 Bars", "4 Bars" }, 1);
+    onOff (ID::cFreeze, "Chop Freeze", false);
+    fp (ID::cA, "Chop Attack", Range (0.0f, 500.0f, 1.0f), 5.0f, "ms");
+    fp (ID::cD, "Chop Decay", Range (0.0f, 1000.0f, 1.0f), 120.0f, "ms");
+    pct (ID::cS, "Chop Sustain", 80.0f);
+    fp (ID::cR, "Chop Release", Range (0.0f, 1000.0f, 1.0f), 60.0f, "ms");
+    {
+        Range r (20.0f, 2000.0f, 1.0f); r.setSkewForCentre (200.0f);
+        custom (ID::cLo, "Chop Low Cut", r, 20.0f, [] (float v, int) { return v <= 20.5f ? juce::String ("Off") : juce::String (juce::roundToInt (v)) + " Hz"; });
+        Range h (500.0f, 20000.0f, 10.0f); h.setSkewForCentre (4000.0f);
+        custom (ID::cHi, "Chop High Cut", h, 20000.0f, [] (float v, int) { return v >= 19900.0f ? juce::String ("Open") : juce::String (v / 1000.0f, 1) + " kHz"; });
+    }
+    pct (ID::cQ, "Chop Resonance", 10.0f);
+    pct (ID::cMix, "Chop Mix", 100.0f);
+    fp (ID::cFade, "Chop Fade", Range (0.0f, 40.0f, 1.0f), 3.0f, "ms");
+
+    // Punch
+    fp (ID::pTrans, "Punch Transient", Range (-12.0f, 12.0f, 0.5f), 6.0f, "dB");
+    fp (ID::pAtt, "Punch Attack", Range (1.0f, 50.0f, 1.0f), 10.0f, "ms");
+    fp (ID::pBody, "Punch Body", Range (-12.0f, 12.0f, 0.5f), -3.0f, "dB");
+    fp (ID::pBTime, "Punch Body Time", Range (20.0f, 400.0f, 1.0f), 120.0f, "ms");
+    pct (ID::pSens, "Punch Sensitivity", 60.0f);
+    choice (ID::pClip, "Punch Clipper", { "Off", "Soft", "Hard" }, 1);
+    fp (ID::pDrive, "Punch Clip Drive", Range (0.0f, 12.0f, 0.5f), 3.0f, "dB");
+    pct (ID::pMix, "Punch Mix", 100.0f);
+    choice (ID::pBand, "Punch Bands", { "Full Band", "Multiband" }, 0);
+    fp (ID::pLo, "Punch Low", Range (-12.0f, 12.0f, 0.5f), 0.0f, "dB");
+    fp (ID::pMid, "Punch Mid", Range (-12.0f, 12.0f, 0.5f), 0.0f, "dB");
+    fp (ID::pHi, "Punch High", Range (-12.0f, 12.0f, 0.5f), 0.0f, "dB");
+    onOff (ID::pDelta, "Punch Delta", false);
+
     // Master
     pct (ID::mMix, "Master Mix", 100.0f);
     custom (ID::mOut, "Output", Range (-24.0f, 12.0f, 0.1f), 0.0f,
@@ -386,6 +466,8 @@ void PitchDriftProcessor::prepareStretch()
 
     dryDelayBuf.setSize (numCh, juce::jmax (1, latency), false, true, true);
     dryDelayBuf.clear();
+    chopDelayBuf.setSize (numCh, juce::jmax (1, latency), false, true, true);
+    chopDelayBuf.clear();
     dryWritePos = 0;
 }
 
@@ -440,6 +522,25 @@ void PitchDriftProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     spawnCountdown = 0.0;
     for (auto& g : grains) g.active = false;
 
+    grainDly.prepare (spec);
+    grainDly.setMaximumDelayInSamples ((int) (sr * 2.5));
+    grainDly.reset();
+    grainLag = 0.0;
+    initSm (grainDMixSm, p (PD::ID::gDMix) / 100.0f);
+
+    chop.prepare (sr, maxBlock);
+    fxA.prepare (sr); fxB.prepare (sr); polish.prepare (sr);
+    punch.prepare (sr, maxBlock);
+    chopBuf.setSize (2, 64, false, true, true);
+    chopDelayBuf.setSize (numCh, juce::jmax (1, latency), false, true, true);
+    chopDelayBuf.clear();
+    initSm (fxGainSm, 0.0f);
+    initSm (punchGainSm, 0.0f);
+    initSm (dlyStageSm, 0.0f);
+    audioLfo.reserve (64);
+    audioCells = cells.get();
+    seenCells = 0; seenLfo = 0;
+
     for (auto* r : { &rPitch, &rLo, &rHi, &rDly }) r->reset();
     timeSec = 0.0;
     smoothedSemis = 0.0f;
@@ -448,6 +549,7 @@ void PitchDriftProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
 void PitchDriftProcessor::spawnGrain (float sizeMs, float pitch, float spread, int quant, float revPct, float scatMs, float widthPct)
 {
+    sizeMs *= 1.0f + (grainRng.nextFloat() - 0.5f) * p (PD::ID::gHum) / 100.0f;
     PD::Grain* slot = nullptr;
     for (auto& g : grains)
         if (! g.active) { slot = &g; break; }
@@ -476,7 +578,7 @@ void PitchDriftProcessor::spawnGrain (float sizeMs, float pitch, float spread, i
     const int len = juce::jlimit (32, ringLen / 4, (int) (sizeMs / 1000.0f * (float) sr));
     const double rate = std::pow (2.0, semis / 12.0);
     const bool rev = grainRng.nextFloat() * 100.0f < revPct;
-    double back = 64.0 + grainRng.nextDouble() * scatMs / 1000.0 * sr;
+    double back = 64.0 + grainLag + grainRng.nextDouble() * scatMs / 1000.0 * sr;
     if (! rev && rate > 1.0) back += len * (rate - 1.0);
     back = juce::jmin (back, (double) ringLen - len * 2.0 - 64.0);
 
@@ -509,36 +611,8 @@ void PitchDriftProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         wetBuf.setSize (numCh, n, false, true, true);
 
     points.pullForAudio (audioPts, seenVersion);
-
-    // --- 파라미터 ---
-    const int mode = (int) p (ID::mode);
-    const float L = lengthBeats ((int) p (ID::length));
-    const int lock = (int) p (ID::keyLock);
-    const float rAmount = p (ID::rAmount), rSpeed = p (ID::rSpeed), rSmooth = p (ID::rSmooth);
-    const float dAmount = p (ID::dAmount) / 100.0f, dGlide = p (ID::dGlide);
-    const float pitchMix = (mode == 0 ? p (ID::rMix) : p (ID::dMix)) / 100.0f;
-    const float chaos = p (ID::chaos) / 100.0f, spike = p (ID::spike) / 100.0f;
-    const float transpose = p (ID::transpose);
-    const int dir = (int) p (ID::direction);
-    const float dlyWet = p (ID::dlyWet) / 100.0f, dlySpeed = p (ID::dlySpeed), dlyTime = p (ID::dlyTime);
-    const float xover = p (ID::xover);
-    const float loVol = p (ID::loVol) / 100.0f, loShape = p (ID::loShape) / 100.0f, loRamt = p (ID::loRamt) / 100.0f, loRspd = p (ID::loRspd);
-    const float hiVol = p (ID::hiVol) / 100.0f, hiShape = p (ID::hiShape) / 100.0f, hiRamt = p (ID::hiRamt) / 100.0f, hiRspd = p (ID::hiRspd);
-
-    const int satMode = (int) p (ID::tSat), clipMode = (int) p (ID::tClipMode);
-    const float tDrive = p (ID::tDrive) / 100.0f, tDens = p (ID::tDens) / 100.0f, tClip = p (ID::tClip) / 100.0f;
-    const float tBits = p (ID::tBits), tRate = p (ID::tRate), tNoise = p (ID::tNoise) / 100.0f;
-    const float tTone = p (ID::tTone), tComp = p (ID::tComp) / 100.0f;
-
-    const float gSize = p (ID::gSize), gDens = p (ID::gDens), gPitch = p (ID::gPitch), gSpread = p (ID::gSpread);
-    const float gRev = p (ID::gRev), gScat = p (ID::gScat), gFb = p (ID::gFb) / 100.0f * 0.7f, gWidth = p (ID::gWidth);
-    const int gQuant = (int) p (ID::gQuant);
-
-    gritMixSm.setTargetValue (p (ID::tMix) / 100.0f);
-    widenSm.setTargetValue (p (ID::tWiden) / 100.0f);
-    grainMixSm.setTargetValue (p (ID::gMix) / 100.0f);
-    masterMixSm.setTargetValue (p (ID::mMix) / 100.0f);
-    masterGainSm.setTargetValue (juce::Decibels::decibelsToGain (p (ID::mOut)));
+    cells.pullForAudio (audioCells, seenCells);
+    lfo.pullForAudio (audioLfo, seenLfo);
 
     // --- 재생 위치 ---
     double bpm = 120.0, ppq = freePpq;
@@ -552,6 +626,87 @@ void PitchDriftProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
                 if (auto q = pos->getPpqPosition()) ppq = *q;
         }
     const double ppqPerSample = bpm / 60.0 / sr;
+
+    // --- 체인 / 모듈레이션 ---
+    const bool onPitch = p (ID::onPitch) > 0.5f, onChop = p (ID::onChop) > 0.5f, onGrit = p (ID::onGrit) > 0.5f;
+    const bool onGrain = p (ID::onGrain) > 0.5f, onFx = p (ID::onFx) > 0.5f, onPunch = p (ID::onPunch) > 0.5f, onDly = p (ID::onDly) > 0.5f;
+    uiChain.store ((onPitch ? 1 : 0) | (onChop ? 2 : 0) | (onGrit ? 4 : 0) | (onGrain ? 8 : 0) | (onFx ? 16 : 0) | (onPunch ? 32 : 0) | (onDly ? 64 : 0));
+
+    static constexpr double lfoBeats[] = { 1, 2, 4, 8, 16 };
+    double lph = std::fmod (ppq / lfoBeats[juce::jlimit (0, 4, (int) p (ID::lfoRate))], 1.0);
+    if (lph < 0) lph += 1.0;
+    uiLfoPhase.store ((float) lph);
+    uiBpm.store ((float) bpm);
+    uiPpq.store ((float) ppq);
+    float modOff[6] = { 0, 0, 0, 0, 0, 0 };
+    {
+        const float lv = (LfoModel::eval (audioLfo, (float) lph) - 0.5f) * 2.0f;
+        if (p (ID::lfoDepth) > 0.0f) modOff[juce::jlimit (0, 5, (int) p (ID::lfoTgt))] += lv * p (ID::lfoDepth) / 100.0f;
+        humVal = humVal * 0.97f + (modRng.nextFloat() * 2.0f - 1.0f) * 0.03f;
+        const float hum = p (ID::mHum) / 100.0f * humVal * 3.0f;
+        modOff[juce::jlimit (0, 5, (int) p (ID::m1Tgt))] += (p (ID::m1) - 50.0f) / 50.0f + hum;
+        modOff[juce::jlimit (0, 5, (int) p (ID::m2Tgt))] += (p (ID::m2) - 50.0f) / 50.0f + hum;
+    }
+    auto ev = [&] (int tgt, const char* id, float mn, float mx) { return juce::jlimit (mn, mx, p (id) + modOff[tgt] * (mx - mn) * 0.5f); };
+    const float evGMix = ev (0, ID::gMix, 0, 100), evGSize = ev (1, ID::gSize, 10, 500), evDrive = ev (2, ID::tDrive, 0, 100);
+    const float evCMix = ev (3, ID::cMix, 0, 100), evFxAMix = ev (4, ID::fxAMix, 0, 100), evOut = ev (5, ID::mOut, -24, 12);
+
+    PD::ChopParams cp;
+    cp.style = (int) p (ID::cStyle); cp.mode = (int) p (ID::cMode); cp.rate = (int) p (ID::cRate);
+    cp.numCells = (int) p (ID::cCells) == 1 ? 32 : 16; cp.choke = (int) p (ID::cChoke);
+    cp.capBars = (int) p (ID::cCap) == 0 ? 1 : (int) p (ID::cCap) == 1 ? 2 : 4;
+    cp.keyLock = (int) p (ID::keyLock); cp.freeze = p (ID::cFreeze) > 0.5f;
+    cp.a = p (ID::cA); cp.d = p (ID::cD); cp.s = p (ID::cS); cp.r = p (ID::cR);
+    cp.lo = p (ID::cLo); cp.hi = p (ID::cHi); cp.q = p (ID::cQ); cp.mix = evCMix; cp.fade = p (ID::cFade);
+    cp.selected = uiSelectedCell.load();
+    const float chopWet = onChop ? evCMix / 100.0f : 0.0f;
+
+    PD::PunchParams pp;
+    pp.trans = p (ID::pTrans); pp.att = p (ID::pAtt); pp.body = p (ID::pBody); pp.bodyTime = p (ID::pBTime);
+    pp.sens = p (ID::pSens); pp.drive = p (ID::pDrive); pp.mix = p (ID::pMix); pp.lo = p (ID::pLo); pp.mid = p (ID::pMid); pp.hi = p (ID::pHi);
+    pp.clip = (int) p (ID::pClip); pp.band = (int) p (ID::pBand); pp.delta = p (ID::pDelta) > 0.5f;
+    const int fxAType = (int) p (ID::fxAType), fxBType = (int) p (ID::fxBType);
+    const float fxAAmt = p (ID::fxAAmt), fxBAmt = p (ID::fxBAmt), fxBMix = p (ID::fxBMix);
+    const float mComp = p (ID::mComp), mLow = p (ID::mLow), mHigh = p (ID::mHigh);
+    fxGainSm.setTargetValue (onFx ? 1.0f : 0.0f);
+    punchGainSm.setTargetValue (onPunch ? 1.0f : 0.0f);
+    static constexpr float gDlyBeats[] = { 0.25f, 0.5f, 0.75f, 1.0f };
+    const float gDlySamples = juce::jlimit (16.0f, (float) (sr * 2.4), (float) (gDlyBeats[juce::jlimit (0, 3, (int) p (ID::gDly))] * 60.0 / bpm * sr));
+    static constexpr double gSpeeds[] = { 1.0, 0.5, 0.25, 0.0 };
+    const double gSpd = gSpeeds[juce::jlimit (0, 3, (int) p (ID::gSpeed))];
+    const float gEnvBlend = p (ID::gEnv) / 100.0f;
+
+    // --- 파라미터 ---
+    const int mode = (int) p (ID::mode);
+    const float L = lengthBeats ((int) p (ID::length));
+    const int lock = (int) p (ID::keyLock);
+    const float rAmount = p (ID::rAmount), rSpeed = p (ID::rSpeed), rSmooth = p (ID::rSmooth);
+    const float dAmount = p (ID::dAmount) / 100.0f, dGlide = p (ID::dGlide);
+    const float pitchMix = onPitch ? (mode == 0 ? p (ID::rMix) : p (ID::dMix)) / 100.0f : (std::abs (p (ID::transpose)) > 0.5f ? 1.0f : 0.0f);
+    const float chaos = p (ID::chaos) / 100.0f, spike = p (ID::spike) / 100.0f;
+    const float transpose = p (ID::transpose);
+    const int dir = (int) p (ID::direction);
+    const float dlyWet = onDly ? p (ID::dlyWet) / 100.0f : 0.0f, dlySpeed = p (ID::dlySpeed), dlyTime = p (ID::dlyTime);
+    const float xover = p (ID::xover);
+    const float loVol = p (ID::loVol) / 100.0f, loShape = p (ID::loShape) / 100.0f, loRamt = p (ID::loRamt) / 100.0f, loRspd = p (ID::loRspd);
+    const float hiVol = p (ID::hiVol) / 100.0f, hiShape = p (ID::hiShape) / 100.0f, hiRamt = p (ID::hiRamt) / 100.0f, hiRspd = p (ID::hiRspd);
+
+    const int satMode = (int) p (ID::tSat), clipMode = (int) p (ID::tClipMode);
+    const float tDrive = evDrive / 100.0f, tDens = p (ID::tDens) / 100.0f, tClip = p (ID::tClip) / 100.0f;
+    const float tBits = p (ID::tBits), tRate = p (ID::tRate), tNoise = p (ID::tNoise) / 100.0f;
+    const float tTone = p (ID::tTone), tComp = p (ID::tComp) / 100.0f;
+
+    const float gSize = evGSize, gDens = p (ID::gDens), gPitch = p (ID::gPitch), gSpread = p (ID::gSpread);
+    const float gRev = p (ID::gRev), gScat = p (ID::gScat), gFb = p (ID::gFb) / 100.0f * 0.7f, gWidth = p (ID::gWidth);
+    const int gQuant = (int) p (ID::gQuant);
+
+    gritMixSm.setTargetValue (onGrit ? p (ID::tMix) / 100.0f : 0.0f);
+    widenSm.setTargetValue (onGrit ? p (ID::tWiden) / 100.0f : 0.0f);
+    grainMixSm.setTargetValue (onGrain ? evGMix / 100.0f : 0.0f);
+    grainDMixSm.setTargetValue (p (ID::gDMix) / 100.0f);
+    masterMixSm.setTargetValue (p (ID::mMix) / 100.0f);
+    masterGainSm.setTargetValue (juce::Decibels::decibelsToGain (evOut));
+
 
     const float clipTh = 1.0f - 0.85f * tClip;
     const float clipMakeup = 1.0f / (0.4f + 0.6f * clipTh);
@@ -604,13 +759,19 @@ void PitchDriftProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
                 target = quantizeLock (target, lock);
             tau = dGlide / 3000.0f;
         }
+        if (! onPitch) { target = transpose; tau = 0.0f; }
         if (tau < 0.0005f) smoothedSemis = target;
         else smoothedSemis += (target - smoothedSemis) * (1.0f - std::exp (-(float) dt / tau));
 
         total = juce::jlimit (-36.0f, 24.0f, smoothedSemis);
         stretch.setTransposeSemitones (total);
 
-        const float* inPtr[2] = { buffer.getReadPointer (0, pos), buffer.getReadPointer (chIn > 1 ? 1 : 0, pos) };
+        float* cl = chopBuf.getWritePointer (0);
+        float* cr = chopBuf.getWritePointer (1);
+        std::copy (buffer.getReadPointer (0, pos), buffer.getReadPointer (0, pos) + len, cl);
+        std::copy (buffer.getReadPointer (chIn > 1 ? 1 : 0, pos), buffer.getReadPointer (chIn > 1 ? 1 : 0, pos) + len, cr);
+        chop.process (cl, cr, len, ppq + pos * ppqPerSample, ppqPerSample, bpm, cp, audioCells, chopWet);
+        const float* inPtr[2] = { cl, cr };
         float* outPtr[2] = { wetBuf.getWritePointer (0, pos), wetBuf.getWritePointer (numCh > 1 ? 1 : 0, pos) };
         stretch.process (inPtr, len, outPtr, len);
 
@@ -625,8 +786,9 @@ void PitchDriftProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             b.blend.setTargetValue (juce::jmin (1.0f, eff * 3.0f));
             b.vol.setTargetValue (vol);
         };
-        setBand (loSm, effLo, loVol);
-        setBand (hiSm, effHi, hiVol);
+        if (! onDly) { effLo = effHi = 0.0f; }
+        setBand (loSm, effLo, onDly ? loVol : 1.0f);
+        setBand (hiSm, effHi, onDly ? hiVol : 1.0f);
         xoverCurrent += (xover - xoverCurrent) * 0.2f;
         xoverFilt.setCutoffFrequency (xoverCurrent);
 
@@ -653,8 +815,11 @@ void PitchDriftProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
                 const float dry = ring[readPos];
                 ring[readPos] = in;
                 dryFrame[ch] = dry;
+                float* ring2 = chopDelayBuf.getWritePointer (ch);
+                const float pdry = ring2[readPos];
+                ring2[readPos] = chopBuf.getSample (ch, i);
 
-                const float x = dry * (1.0f - pitchMix) + wetBuf.getSample (ch, s) * pitchMix;
+                const float x = pdry * (1.0f - pitchMix) + wetBuf.getSample (ch, s) * pitchMix;
                 float lo, hi;
                 xoverFilt.processSample (ch, x, lo, hi);
                 const float loW = std::tanh (lp * lo) * lc;
@@ -675,8 +840,8 @@ void PitchDriftProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
                 gritPhase += tRate / sr;
                 if (gritPhase >= 1.0) { gritPhase -= std::floor (gritPhase); holdTick = true; }
             }
-            float g[2] = { 0, 0 };
-            for (int ch = 0; ch < numCh; ++ch)
+            float g[2] = { frame[0], numCh > 1 ? frame[1] : frame[0] };
+            for (int ch = 0; ch < numCh && gm > 0.0005f; ++ch)
             {
                 const float x = frame[ch];
                 float y = x;
@@ -713,7 +878,7 @@ void PitchDriftProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
                 else gritLp[(size_t) ch] = y;
                 g[ch] = y;
             }
-            if (tComp > 0.0f)
+            if (tComp > 0.0f && gm > 0.0005f)
             {
                 const float a = juce::jmax (std::abs (g[0]), numCh > 1 ? std::abs (g[1]) : 0.0f);
                 compEnv = a > compEnv ? compEnv + (a - compEnv) * 0.02f : compEnv * 0.9995f;
@@ -743,6 +908,7 @@ void PitchDriftProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
 
             // --- Grain ---
             const float grm = grainMixSm.getNextValue();
+            grainLag = gSpd >= 1.0 ? 0.0 : juce::jmin ((double) ringLen * 0.45, grainLag + (1.0 - gSpd));
             float wl = 0.0f, wr = 0.0f;
             if (grm > 0.001f)
             {
@@ -756,7 +922,9 @@ void PitchDriftProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             for (auto& gr : grains)
             {
                 if (! gr.active) continue;
-                const float w = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) gr.t / (float) gr.len);
+                const float gf = (float) gr.t / (float) gr.len;
+                const float w = (0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * gf)) * gEnvBlend
+                              + juce::jmin (1.0f, juce::jmin (gf, 1.0f - gf) * 20.0f) * (1.0f - gEnvBlend);
                 const int i0 = (int) std::floor (gr.pos);
                 const float fr = (float) (gr.pos - i0);
                 const float a0 = grainRing[(size_t) ((i0 % ringLen + ringLen) % ringLen)];
@@ -771,8 +939,14 @@ void PitchDriftProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             }
             wl *= grainNorm;
             wr *= grainNorm;
+            grainDly.pushSample (0, wl);
+            grainDly.pushSample (1, wr);
+            const float gdl = grainDly.popSample (0, gDlySamples), gdr = grainDly.popSample (1, gDlySamples);
+            const float gdm = grainDMixSm.getNextValue();
             const float mono = numCh > 1 ? 0.5f * (frame[0] + frame[1]) : frame[0];
-            grainRing[(size_t) grainWrite] = mono + gFb * 0.5f * (wl + wr);
+            grainRing[(size_t) grainWrite] = mono + (onGrain ? gFb : 0.0f) * 0.5f * (gdl + gdr);
+            wl += gdl * gdm;
+            wr += gdr * gdm;
             grainWrite = (grainWrite + 1) % ringLen;
             if (numCh > 1)
             {
@@ -781,11 +955,30 @@ void PitchDriftProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             }
             else frame[0] = frame[0] * (1.0f - grm) + 0.5f * (wl + wr) * grm;
 
+            // --- FX / Punch ---
+            {
+                float l = frame[0], r = numCh > 1 ? frame[1] : frame[0];
+                const float fg = fxGainSm.getNextValue();
+                if (fg > 0.0005f)
+                {
+                    float pl = l, pr = r;
+                    fxA.process (pl, pr, fxAType, fxAAmt, evFxAMix, bpm);
+                    fxB.process (pl, pr, fxBType, fxBAmt, fxBMix, bpm);
+                    polish.process (pl, pr, mComp, mLow, mHigh);
+                    l = l * (1.0f - fg) + pl * fg;
+                    r = r * (1.0f - fg) + pr * fg;
+                }
+                punch.process (l, r, pp, punchGainSm.getNextValue());
+                frame[0] = l;
+                if (numCh > 1) frame[1] = r;
+            }
+
             // --- Master ---
             const float mm = masterMixSm.getNextValue(), mg = masterGainSm.getNextValue();
             for (int ch = 0; ch < numCh; ++ch)
             {
-                const float o = (dryFrame[ch] * (1.0f - mm) + frame[ch] * mm) * mg;
+                float o = (dryFrame[ch] * (1.0f - mm) + frame[ch] * mm) * mg;
+                if (const float ao = std::abs (o); ao > 0.9f) o = (o > 0 ? 1.0f : -1.0f) * (0.9f + 0.1f * std::tanh ((ao - 0.9f) / 0.1f));   // 안전 클리퍼
                 peak = juce::jmax (peak, std::abs (o));
                 buffer.setSample (ch, s, o);
             }
@@ -823,6 +1016,9 @@ void PitchDriftProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         ++count;
     }
     uiGrainCount.store (count);
+    punch.uiIn.store (punch.peakIn);
+    punch.uiOut.store (punch.peakOut);
+    punch.peakIn = punch.peakOut = 0.0f;
 }
 
 //==============================================================================
@@ -852,10 +1048,34 @@ void PitchDriftProcessor::setParam (const juce::String& id, float realValue)
         prm->setValueNotifyingHost (prm->convertTo0to1 (realValue));
 }
 
+void PitchDriftProcessor::applyCellPattern (const juce::String& pattern, const std::vector<PD::CellOverride>& over)
+{
+    cells.set (PD::makeCells (pattern, over, chop.computeOnsets()));
+}
+
+bool PitchDriftProcessor::loadSample (const juce::File& f)
+{
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (f));
+    if (reader == nullptr || reader->lengthInSamples < 64) return false;
+    const int len = (int) std::min ((juce::int64) reader->lengthInSamples, (juce::int64) (reader->sampleRate * 60.0));
+    auto buf = std::make_unique<juce::AudioBuffer<float>> (2, len);
+    reader->read (buf.get(), 0, len, 0, true, true);
+    chop.setSample (std::move (buf), reader->sampleRate);
+    sampleName = f.getFileNameWithoutExtension();
+    samplePath = f.getFullPathName();
+    return true;
+}
+
 void PitchDriftProcessor::applyPreset (int index)
 {
-    for (auto& [id, v] : PD::defaultValues())
-        setParam (id, v);
+    for (auto* prm : getParameters())
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
+        {
+            if (rp->paramID == PD::ID::mMix || rp->paramID == PD::ID::mOut) continue;
+            rp->setValueNotifyingHost (rp->getDefaultValue());
+        }
 
     if (index <= 0)
     {
@@ -882,7 +1102,9 @@ void PitchDriftProcessor::applyPreset (int index)
         const float L = PD::lengthBeats (lenIdx);
         if (pr.mode == 1) points.set (0, PD::defaultRandomPoints (L));
         else points.set (1, PD::cleanJumpPoints());
+        applyCellPattern (pr.cellPattern != nullptr ? juce::String (pr.cellPattern) : juce::String ("seq"), pr.cellOver);
     }
+    if (index <= 0) applyCellPattern ("seq", {});
 
     currentProgram = index;
     ++presetChangeCounter;
@@ -894,6 +1116,13 @@ void PitchDriftProcessor::getStateInformation (juce::MemoryBlock& dest)
     auto state = apvts.copyState();
     state.removeChild (state.getChildWithName ("Points"), nullptr);
     state.appendChild (points.toValueTree(), nullptr);
+    state.removeChild (state.getChildWithName ("Cells"), nullptr);
+    state.removeChild (state.getChildWithName ("Lfo"), nullptr);
+    state.appendChild (cells.toValueTree(), nullptr);
+    state.appendChild (lfo.toValueTree(), nullptr);
+    state.setProperty ("theme", uiTheme, nullptr);
+    state.setProperty ("selCell", uiSelectedCell.load(), nullptr);
+    state.setProperty ("samplePath", samplePath, nullptr);
     state.setProperty ("program", currentProgram, nullptr);
     state.setProperty ("lang", PD::isEnglish() ? "en" : "ko", nullptr);
     if (auto xml = state.createXml())
@@ -908,10 +1137,32 @@ void PitchDriftProcessor::setStateInformation (const void* data, int size)
         if (! state.hasType (apvts.state.getType())) return;
 
         points.fromValueTree (state.getChildWithName ("Points"));
+        cells.fromValueTree (state.getChildWithName ("Cells"));
+        lfo.fromValueTree (state.getChildWithName ("Lfo"));
+        uiTheme = state.getProperty ("theme", "retro").toString();
+        uiSelectedCell.store ((int) state.getProperty ("selCell", 0));
+        bool isOld = true;
+        for (const auto& c : state)
+            if (c.getProperty ("id").toString() == PD::ID::onPitch) isOld = false;
+        const juce::String sp = state.getProperty ("samplePath", "").toString();
+        state.removeChild (state.getChildWithName ("Cells"), nullptr);
+        state.removeChild (state.getChildWithName ("Lfo"), nullptr);
         currentProgram = state.getProperty ("program", 0);
         PD::setEnglish (state.getProperty ("lang", "ko").toString() == "en");
         state.removeChild (state.getChildWithName ("Points"), nullptr);
         apvts.replaceState (state);
+        if (isOld)
+        {
+            // 2.x 프로젝트: 쓰고 있던 효과를 켜 둠
+            using namespace PD;
+            setParam (ID::onPitch, 1.0f);
+            setParam (ID::onGrit, (p (ID::tDrive) > 0 || p (ID::tDens) > 0 || p (ID::tClip) > 0 || p (ID::tBits) < 23.5f || p (ID::tRate) < 47500.0f
+                                   || p (ID::tNoise) > 0 || p (ID::tTone) < 19900.0f || p (ID::tWiden) > 0 || p (ID::tComp) > 0) ? 1.0f : 0.0f);
+            setParam (ID::onGrain, p (ID::gMix) > 0 ? 1.0f : 0.0f);
+            setParam (ID::onDly, (p (ID::dlyWet) > 0 || p (ID::loShape) > 0 || p (ID::hiShape) > 0 || p (ID::loRamt) > 0 || p (ID::hiRamt) > 0
+                                  || std::abs (p (ID::loVol) - 100.0f) > 0.5f || std::abs (p (ID::hiVol) - 100.0f) > 0.5f) ? 1.0f : 0.0f);
+        }
+        if (sp.isNotEmpty() && juce::File (sp).existsAsFile()) loadSample (juce::File (sp));
         ++presetChangeCounter;
     }
 }

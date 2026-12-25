@@ -26,4 +26,4 @@ set(SIGNALSMITH_USE_ACCELERATE OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(JUCE signalsmith-stretch)
 
 add_subdirectory(WaveScope)
-add_subdirectory(PitchDrift)
+add_subdirectory(PinkLeap)

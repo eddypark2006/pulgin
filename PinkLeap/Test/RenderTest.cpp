@@ -70,6 +70,52 @@ int main (int argc, char** argv)
     const int block = 512;
     bool ok = true;
 
+    
+    // 3.0 모듈: 모든 스테이지를 켜고 조합별로 검사
+    {
+        using namespace PD;
+        struct Case { const char* name; std::vector<std::pair<const char*, float>> v; const char* cells; };
+        std::vector<Case> cases;
+        for (int t = 0; t < 7; ++t)
+            cases.push_back ({ "fx type", { { ID::onFx, 1 }, { ID::fxAType, (float) t }, { ID::fxAMix, 100 }, { ID::fxAAmt, 100 }, { ID::fxBType, (float) ((t + 3) % 7) }, { ID::fxBMix, 60 }, { ID::mComp, 80 }, { ID::mLow, 200 }, { ID::mHigh, 4000 } }, nullptr });
+        cases.push_back ({ "chop granular", { { ID::onChop, 1 }, { ID::cStyle, 0 } }, "scan" });
+        cases.push_back ({ "chop granular chaos 32", { { ID::onChop, 1 }, { ID::cStyle, 0 }, { ID::cCells, 1 }, { ID::cRate, 1 }, { ID::cQ, 90 }, { ID::cHi, 3000 } }, "broken" });
+        cases.push_back ({ "chop dry", { { ID::onChop, 1 }, { ID::cStyle, 1 } }, "vocal" });
+        cases.push_back ({ "chop dry overlap hold", { { ID::onChop, 1 }, { ID::cStyle, 1 }, { ID::cChoke, 1 }, { ID::cMode, 1 }, { ID::cCap, 2 } }, "pairs" });
+        cases.push_back ({ "punch multi hard", { { ID::onPunch, 1 }, { ID::pBand, 1 }, { ID::pLo, 12 }, { ID::pHi, 12 }, { ID::pTrans, 12 }, { ID::pClip, 2 }, { ID::pDrive, 12 } }, nullptr });
+        cases.push_back ({ "punch delta", { { ID::onPunch, 1 }, { ID::pDelta, 1 } }, nullptr });
+        cases.push_back ({ "grain delay freeze", { { ID::onGrain, 1 }, { ID::gMix, 100 }, { ID::gSpeed, 3 }, { ID::gDMix, 100 }, { ID::gFb, 90 }, { ID::gHum, 100 }, { ID::gEnv, 0 } }, nullptr });
+        cases.push_back ({ "everything + mod", { { ID::onChop, 1 }, { ID::onGrit, 1 }, { ID::tDrive, 80 }, { ID::onGrain, 1 }, { ID::gMix, 60 }, { ID::onFx, 1 }, { ID::fxAMix, 70 }, { ID::onPunch, 1 }, { ID::onDly, 1 }, { ID::dlyWet, 60 },
+                                                  { ID::lfoDepth, 100 }, { ID::lfoTgt, 5 }, { ID::m1, 100 }, { ID::m1Tgt, 1 }, { ID::m2, 0 }, { ID::mHum, 100 } }, "octave" });
+        for (auto& c : cases)
+        {
+            PitchDriftProcessor proc;
+            proc.setPlayConfigDetails (2, 2, sr, block);
+            proc.prepareToPlay (sr, block);
+            for (auto& [id, v] : c.v) proc.setParam (id, v);
+            if (c.cells) proc.applyCellPattern (c.cells, {});
+            const auto r = render (proc, sr, block, 6.0, false, 220.0f);
+            const bool good = r.finite && r.peak <= 1.0f && r.peak > 0.001f;
+            std::printf ("[3.0] %-26s peak %.2f  cpu %.1f%% realtime  %s\n", c.name, r.peak, r.seconds / 6.0 * 100.0, good ? "OK" : "FAIL");
+            ok = ok && good;
+        }
+        // 샘플 불러오기 후 드라이 찹
+        {
+            PitchDriftProcessor proc;
+            proc.setPlayConfigDetails (2, 2, sr, block);
+            proc.prepareToPlay (sr, block);
+            const juce::File wav ("/tmp/vc.wav");
+            bool loaded = wav.existsAsFile() && proc.loadSample (wav);
+            proc.setParam (ID::onChop, 1); proc.setParam (ID::cStyle, 1);
+            render (proc, sr, block, 0.2, false);
+            proc.applyCellPattern ("vocal", {});
+            const auto r = render (proc, sr, block, 4.0, false);
+            const auto ons = proc.chop.computeOnsets();
+            std::printf ("[3.0] sample load %s, onsets %d, peak %.2f %s\n", loaded ? "yes" : "no", (int) ons.size(), r.peak, r.finite ? "OK" : "FAIL");
+            ok = ok && r.finite;
+        }
+    }
+
     {
         PitchDriftProcessor proc;
         proc.setPlayConfigDetails (2, 2, sr, block);
@@ -154,7 +200,7 @@ int main (int argc, char** argv)
                 render (proc, sr, block, 0.05, false);
             }
             auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
-            juce::File f (juce::String (argv[1]) + "/pitchdrift_" + file + ".png");
+            juce::File f (juce::String (argv[1]) + "/pinkleap_" + file + ".png");
             f.deleteFile();
             juce::FileOutputStream os (f);
             juce::PNGImageFormat().writeImageToStream (img, os);

@@ -20,7 +20,7 @@ jobs:
       - name: Build AU + VST3
         run: |
           set -o pipefail
-          cmake --build build --target WaveScope_AU WaveScope_VST3 PitchDrift_AU PitchDrift_VST3 -j4 2>&1 | tee build.log
+          cmake --build build --target WaveScope_AU WaveScope_VST3 PinkLeap_AU PinkLeap_VST3 -j4 2>&1 | tee build.log
 
       - name: Report build errors
         if: failure()
@@ -30,7 +30,7 @@ jobs:
       - name: Ad-hoc sign and package
         run: |
           mkdir -p dist
-          for NAME in WaveScope PitchDrift; do
+          for NAME in "WaveScope" "Pink Leap"; do
             AU=$(find build -type d -name "$NAME.component" -path "*artefacts*" | head -1)
             VST=$(find build -type d -name "$NAME.vst3" -path "*artefacts*" | head -1)
             codesign --force --deep -s - "$AU"

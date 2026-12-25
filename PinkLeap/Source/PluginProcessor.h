@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_dsp/juce_dsp.h>
 #include <signalsmith-stretch/signalsmith-stretch.h>
+#include "Dsp.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -69,9 +70,72 @@ namespace PD
         inline constexpr const char* gFb       = "gFb";
         inline constexpr const char* gWidth    = "gWidth";
         inline constexpr const char* gQuant    = "gQuant";     // 0 자유, 1 반음, 2 옥타브, 3 5도+옥타브
+        inline constexpr const char* gSpeed    = "gSpeed";     // 0 1x, 1 1/2, 2 1/4, 3 정지
+        inline constexpr const char* gEnv      = "gEnv";
+        inline constexpr const char* gHum      = "gHum";
+        inline constexpr const char* gDly      = "gDly";       // 0 1/16, 1 1/8, 2 3/16, 3 1/4
+        inline constexpr const char* gDMix     = "gDMix";
         // Master
         inline constexpr const char* mMix      = "mMix";
         inline constexpr const char* mOut      = "mOut";
+        // 3.0: 체인 켜기/끄기
+        inline constexpr const char* onPitch   = "onPitch";
+        inline constexpr const char* onChop    = "onChop";
+        inline constexpr const char* onGrit    = "onGrit";
+        inline constexpr const char* onGrain   = "onGrain";
+        inline constexpr const char* onFx      = "onFx";
+        inline constexpr const char* onPunch   = "onPunch";
+        inline constexpr const char* onDly     = "onDly";
+        // FX
+        inline constexpr const char* fxAType   = "fxAType";
+        inline constexpr const char* fxAAmt    = "fxAAmt";
+        inline constexpr const char* fxAMix    = "fxAMix";
+        inline constexpr const char* fxBType   = "fxBType";
+        inline constexpr const char* fxBAmt    = "fxBAmt";
+        inline constexpr const char* fxBMix    = "fxBMix";
+        inline constexpr const char* mComp     = "mComp";
+        inline constexpr const char* mLow      = "mLow";
+        inline constexpr const char* mHigh     = "mHigh";
+        // Mod
+        inline constexpr const char* lfoRate   = "lfoRate";
+        inline constexpr const char* lfoDepth  = "lfoDepth";
+        inline constexpr const char* lfoTgt    = "lfoTgt";
+        inline constexpr const char* m1        = "m1";
+        inline constexpr const char* m2        = "m2";
+        inline constexpr const char* m1Tgt     = "m1Tgt";
+        inline constexpr const char* m2Tgt     = "m2Tgt";
+        inline constexpr const char* mHum      = "mHum";
+        // Chop
+        inline constexpr const char* cStyle    = "cStyle";
+        inline constexpr const char* cMode     = "cMode";
+        inline constexpr const char* cRate     = "cRate";
+        inline constexpr const char* cCells    = "cCells";
+        inline constexpr const char* cChoke    = "cChoke";
+        inline constexpr const char* cCap      = "cCap";
+        inline constexpr const char* cFreeze   = "cFreeze";
+        inline constexpr const char* cA        = "cA";
+        inline constexpr const char* cD        = "cD";
+        inline constexpr const char* cS        = "cS";
+        inline constexpr const char* cR        = "cR";
+        inline constexpr const char* cLo       = "cLo";
+        inline constexpr const char* cHi       = "cHi";
+        inline constexpr const char* cQ        = "cQ";
+        inline constexpr const char* cMix      = "cMix";
+        inline constexpr const char* cFade     = "cFade";
+        // Punch
+        inline constexpr const char* pTrans    = "pTrans";
+        inline constexpr const char* pAtt      = "pAtt";
+        inline constexpr const char* pBody     = "pBody";
+        inline constexpr const char* pBTime    = "pBTime";
+        inline constexpr const char* pSens     = "pSens";
+        inline constexpr const char* pClip     = "pClip";
+        inline constexpr const char* pDrive    = "pDrive";
+        inline constexpr const char* pMix      = "pMix";
+        inline constexpr const char* pBand     = "pBand";
+        inline constexpr const char* pLo       = "pLo";
+        inline constexpr const char* pMid      = "pMid";
+        inline constexpr const char* pHi       = "pHi";
+        inline constexpr const char* pDelta    = "pDelta";
     }
 
     enum Shape { Smooth = 0, Linear = 1, Step = 2 };
@@ -170,7 +234,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 1.0; }
+    double getTailLengthSeconds() const override { return 2.0; }
 
     int getNumPrograms() override;
     int getCurrentProgram() override { return currentProgram; }
@@ -189,6 +253,19 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     PD::PointsModel points;
+    PD::CellsModel cells;
+    PD::LfoModel lfo;
+    PD::ChopEngine chop;
+    PD::Punch punch;
+
+    // 화면 설정 (프로젝트에 저장)
+    std::atomic<int> uiSelectedCell { 0 };
+    juce::String uiTheme { "retro" };
+    std::atomic<float> uiLfoPhase { 0.0f }, uiBpm { 120.0f }, uiPpq { 0.0f };
+    std::atomic<int> uiChain { 0 };
+    void applyCellPattern (const juce::String& pattern, const std::vector<PD::CellOverride>& over);
+    bool loadSample (const juce::File&);
+    juce::String sampleName, samplePath;
 
     // 에디터 표시용
     std::atomic<float> uiBeat { 0.0f }, uiRandNorm { 0.0f }, uiSemis { 0.0f };
@@ -254,6 +331,21 @@ private:
     std::array<PD::Grain, PD::maxGrains> grains {};
     juce::Random grainRng { 91 };
     juce::SmoothedValue<float> grainMixSm;
+
+    juce::SmoothedValue<float> grainDMixSm;
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> grainDly { 1 << 18 };
+    double grainLag = 0.0;
+
+    // 3.0
+    PD::CellArray audioCells;
+    uint32_t seenCells = 0, seenLfo = 0;
+    std::vector<PD::LfoPoint> audioLfo;
+    PD::FxSlot fxA, fxB;
+    PD::MasterPolish polish;
+    juce::AudioBuffer<float> chopBuf, chopDelayBuf;
+    juce::SmoothedValue<float> fxGainSm, punchGainSm, dlyStageSm;
+    juce::Random modRng { 5 };
+    float humVal = 0.0f;
 
     // Master
     juce::SmoothedValue<float> masterMixSm, masterGainSm;

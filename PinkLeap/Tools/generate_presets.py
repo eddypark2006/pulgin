@@ -1,4 +1,4 @@
-# Generates PitchDrift/Source/Presets.cpp from the preview's preset definitions
+# Generates PinkLeap/Source/Presets.cpp from the preview's preset definitions
 import json
 def alt(n,a,b,stp):
     r=[[i*stp,(b if i%2 else a),'step'] for i in range(n)]; r.append([n*stp,a]); return r
