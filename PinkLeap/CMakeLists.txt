@@ -13,7 +13,8 @@ juce_add_plugin(PinkLeap
 juce_add_binary_data(PinkLeapFonts SOURCES
     Fonts/Galmuri11-sub.ttf
     Fonts/PressStart2P.ttf
-    Fonts/SpaceGrotesk-Medium.ttf)
+    Fonts/SpaceGrotesk-Medium.ttf
+    Fonts/Unbounded-SemiBold.ttf)
 
 target_sources(PinkLeap PRIVATE
     Source/PluginProcessor.cpp

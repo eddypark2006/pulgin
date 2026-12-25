@@ -77,6 +77,12 @@ namespace PD
         return juce::Font (juce::FontOptions (t).withHeight (size));
     }
 
+    juce::Font fontLogo (float size)
+    {
+        static auto t = tf (BinaryData::UnboundedSemiBold_ttf, BinaryData::UnboundedSemiBold_ttfSize);
+        return juce::Font (juce::FontOptions (t).withHeight (size));
+    }
+
     void drawBackdrop (juce::Graphics& g, juce::Rectangle<int> r)
     {
         const auto& t = theme();

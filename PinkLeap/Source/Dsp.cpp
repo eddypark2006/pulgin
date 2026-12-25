@@ -170,7 +170,10 @@ namespace PD
         sr = sampleRate;
         capL.assign ((size_t) (sr * 16.0) + 8, 0.0f);
         capR.assign (capL.size(), 0.0f);
+        rdL.assign (capL.size(), 0.0f);
+        rdR.assign (capL.size(), 0.0f);
         capLen = (int) (sr * 4.0);
+        readLen = 0; haveFull = false; gen = 0; writeIdx = 0; lastIdx = -1; lastPh = -1.0;
         for (auto& g : grains) g.active = false;
         for (auto& d : drys) d.active = false;
         note.active = false;
@@ -197,25 +200,87 @@ namespace PD
         return pendingFlag ? pending != nullptr : active != nullptr;
     }
 
-    double ChopEngine::srcLen() const noexcept { return active ? (double) active->getNumSamples() : (double) capLen; }
+    double ChopEngine::srcLen() const noexcept
+    {
+        if (active) return (double) active->getNumSamples();
+        return haveFull ? (double) readLen : (double) capLen;
+    }
     double ChopEngine::srcRateMul() const noexcept { return active ? activeRate / sr : 1.0; }
 
-    float ChopEngine::readSrc (int ch, double pos) const noexcept
+    namespace
     {
-        const double L = srcLen();
-        if (L < 2) return 0.0f;
-        pos = std::fmod (pos, L);
-        if (pos < 0) pos += L;
-        const int i0 = (int) pos, i1 = (i0 + 1) % (int) L;
-        const float f = (float) (pos - i0);
+        inline float smoothEdge (double d, double w) noexcept   // 0 → 0, w 이상 → 1 (반코사인)
+        {
+            if (d >= w) return 1.0f;
+            if (d <= 0.0) return 0.0f;
+            return 0.5f - 0.5f * std::cos ((float) (juce::MathConstants<double>::pi * d / w));
+        }
+    }
+
+    float ChopEngine::readSrc (int ch, double pos, int vgen) const noexcept
+    {
+        const double W = 0.003 * sr;   // 이음새 주변 3 ms
         if (active)
         {
+            // 불러온 샘플: 끝에서 처음으로 돌아가지 않고, 양 끝을 짧게 페이드
+            const int L = active->getNumSamples();
+            if (L < 2 || pos < 0.0 || pos >= (double) (L - 1)) return 0.0f;
             const int c = juce::jmin (ch, active->getNumChannels() - 1);
             const float* d = active->getReadPointer (c);
-            return d[i0] + (d[i1] - d[i0]) * f;
+            const int i0 = (int) pos;
+            const float f = (float) (pos - i0);
+            const float v = d[i0] + (d[i0 + 1] - d[i0]) * f;
+            const double edgeW = W * srcRateMul();
+            return v * smoothEdge ((double) (L - 1) - pos, edgeW);
         }
-        const auto& b = ch == 0 ? capL : capR;
-        return b[(size_t) i0] + (b[(size_t) i1] - b[(size_t) i0]) * f;
+
+        // 녹음 버퍼: 완성된 바퀴(같은 세대)는 rd, 이전 세대 목소리와 첫 바퀴는 cap
+        const bool useRead = haveFull && vgen == gen;
+        const auto& b = useRead ? (ch == 0 ? rdL : rdR) : (ch == 0 ? capL : capR);
+        const int L = useRead ? readLen : (haveFull ? juce::jmin (readLen, capLen) : capLen);
+        if (L < 2) return 0.0f;
+        double p = std::fmod (pos, (double) L);
+        if (p < 0) p += L;
+        const int i0 = (int) p, i1 = (i0 + 1) % L;
+        const float f = (float) (p - i0);
+        float v = b[(size_t) i0] + (b[(size_t) i1] - b[(size_t) i0]) * f;
+        // 바퀴 이음새(끝 → 처음)를 살짝 눌러 줌
+        v *= smoothEdge (juce::jmin (p, (double) L - p), W);
+        // 지금 녹음 중인 버퍼를 읽을 때는 녹음 위치 근처도 눌러 줌
+        if (! useRead)
+        {
+            double d = std::abs (p - (double) writeIdx);
+            d = juce::jmin (d, (double) L - d);
+            v *= smoothEdge (d, W);
+        }
+        return v;
+    }
+
+    void ChopEngine::writeCapture (int idx, float l, float r) noexcept
+    {
+        // 빠진 칸을 이어서 채움 (반올림으로 한두 칸 건너뛰면 예전 소리가 남아 틱이 남)
+        if (lastIdx >= 0)
+        {
+            const int gap = idx - lastIdx;
+            if (gap > 1 && gap < 64)
+                for (int k = 1; k < gap; ++k)
+                {
+                    const float f = (float) k / (float) gap;
+                    capL[(size_t) (lastIdx + k)] = lastL + (l - lastL) * f;
+                    capR[(size_t) (lastIdx + k)] = lastR + (r - lastR) * f;
+                }
+        }
+        capL[(size_t) idx] = l;
+        capR[(size_t) idx] = r;
+        lastIdx = idx; lastL = l; lastR = r;
+        writeIdx = idx;
+    }
+
+    void ChopEngine::startFade (Dry& d, int len) noexcept
+    {
+        if (d.fadeOut >= 0) return;
+        d.fadeOut = 0;
+        d.fadeLen = juce::jmax (8, len);
     }
 
     float ChopEngine::envAt (int t, int dur, const ChopParams& cp) const noexcept
@@ -253,13 +318,24 @@ namespace PD
         }
 
         const int fade = juce::jmax (8, (int) (cp.fade / 1000.0f * sr));
+        const int chokeLen = juce::jmax (fade, (int) (0.008 * sr));
         if (cp.choke == 0)
             for (auto& d : drys)
-                if (d.active && d.fadeOut < 0) { d.fadeOut = 0; d.fadeLen = juce::jmax (fade, (int) (0.004 * sr)); }
+                if (d.active) startFade (d, chokeLen);
 
         Dry* v = nullptr;
         for (auto& d : drys) if (! d.active) { v = &d; break; }
-        if (v == nullptr) { v = &drys[0]; for (auto& d : drys) if (d.t > v->t) v = &d; }
+        if (v == nullptr)
+        {
+            // 모두 사용 중: 가장 많이 사라진 목소리를 고름 (아래에서 미리 페이드시키므로 거의 없음)
+            v = &drys[0];
+            for (auto& d : drys)
+            {
+                const float left = d.fadeOut >= 0 ? 1.0f - (float) d.fadeOut / (float) d.fadeLen : 2.0f;
+                const float vleft = v->fadeOut >= 0 ? 1.0f - (float) v->fadeOut / (float) v->fadeLen : 2.0f;
+                if (left < vleft || (juce::exactlyEqual (left, vleft) && d.t > v->t)) v = &d;
+            }
+        }
 
         const bool rev = rng.nextFloat() * 100.0f < c.ch * 0.35f;
         const float oct = rng.nextFloat() * 100.0f < c.ch * 0.3f ? (rng.nextBool() ? 0.5f : 2.0f) : 1.0f;
@@ -275,6 +351,18 @@ namespace PD
         v->amp = 1.0f;
         v->rate = rev ? -rate : rate;
         v->pos = c.p * srcLen() + (rev ? v->hold * rate : 0.0);
+        v->gen = haveFull ? gen : gen + 1;   // 첫 바퀴 중에 시작한 목소리는 바퀴가 넘어가도 같은 소리를 계속 읽음
+
+        // 다음 목소리를 위해 빈자리를 남겨 둠: 빈 곳이 없으면 가장 오래된 목소리를 부드럽게 줄임
+        bool anyFree = false;
+        for (auto& d : drys) if (! d.active) { anyFree = true; break; }
+        if (! anyFree)
+        {
+            Dry* old = nullptr;
+            for (auto& d : drys)
+                if (&d != v && d.fadeOut < 0 && (old == nullptr || d.t > old->t)) old = &d;
+            if (old != nullptr) startFade (*old, (int) (0.01 * sr));
+        }
     }
 
     void ChopEngine::process (float* l, float* r, int n, double ppq, double pps, double bpm,
@@ -319,10 +407,26 @@ namespace PD
             {
                 double ph = std::fmod (pq, capBeats);
                 if (ph < 0) ph += capBeats;
+                if (lastPh >= 0.0 && ph < lastPh - capBeats * 0.5)
+                {
+                    // 한 바퀴 완성 → 재생용으로 넘김
+                    std::swap (capL, rdL);
+                    std::swap (capR, rdR);
+                    readLen = capLen;
+                    haveFull = true;
+                    ++gen;
+                    lastIdx = -1;
+                }
+                else if (lastPh >= 0.0 && std::abs (ph - lastPh) > capBeats * 0.05)
+                    lastIdx = -1;   // 재생 위치가 점프함: 이어 채우지 않음
+                lastPh = ph;
                 const int idx = juce::jlimit (0, capLen - 1, (int) (ph / capBeats * capLen));
-                capL[(size_t) idx] = l[i];
-                capR[(size_t) idx] = r[i];
+                writeCapture (idx, l[i], r[i]);
                 if (i == 0) uiWrite.store ((float) (ph / capBeats));
+            }
+            else
+            {
+                lastIdx = -1;
             }
 
             const auto step = (long long) std::floor (pq / stepBeats);
@@ -343,7 +447,7 @@ namespace PD
                 const auto& c = note.cell;
                 if (note.t >= note.next)
                 {
-                    const double gl = juce::jmax (16.0, c.g / 1000.0 * sr);
+                    const double gl = juce::jmax (0.005 * sr, c.g / 1000.0 * sr);
                     const double iv = juce::jmax (0.008 * sr, gl * (0.5 + c.sp / 100.0 * 3.5));
                     note.next += iv;
                     const float e = envAt (note.t, note.dur, cp);
@@ -361,6 +465,7 @@ namespace PD
                                 g.len = (int) gl;
                                 g.rate = rev ? -rate : rate;
                                 g.pos = c.p * L + jit + (rev ? gl * rate : 0.0);
+                                g.gen = haveFull ? gen : gen + 1;
                                 g.amp = e / std::sqrt ((float) juce::jmax (1.0, gl / iv));
                                 g.gl = 1.0f - pan;
                                 g.gr = 1.0f + pan;
@@ -374,11 +479,12 @@ namespace PD
             for (auto& g : grains)
             {
                 if (! g.active) continue;
+                // 한 창(Hann)으로 그레인 양 끝을 매끄럽게
                 const float f = (float) g.t / (float) g.len;
-                const float w = f < 0.3f ? f / 0.3f : f > 0.7f ? (1.0f - f) / 0.3f : 1.0f;
+                const float w = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * f);
                 const float a = w * g.amp;
-                wl += readSrc (0, g.pos) * a * g.gl;
-                wr += readSrc (1, g.pos) * a * g.gr;
+                wl += readSrc (0, g.pos, g.gen) * a * g.gl;
+                wr += readSrc (1, g.pos, g.gen) * a * g.gr;
                 g.pos += g.rate;
                 if (++g.t >= g.len) g.active = false;
             }
@@ -397,12 +503,13 @@ namespace PD
                 }
                 if (d.fadeOut >= 0)
                 {
-                    e *= 1.0f - (float) d.fadeOut / (float) juce::jmax (1, d.fadeLen);
+                    const float x = (float) d.fadeOut / (float) juce::jmax (1, d.fadeLen);
+                    e *= 0.5f + 0.5f * std::cos (juce::MathConstants<float>::pi * x);
                     if (++d.fadeOut >= d.fadeLen) { d.active = false; continue; }
                 }
                 e = juce::jmax (0.0f, e) * d.amp;
-                wl += readSrc (0, d.pos) * e;
-                wr += readSrc (1, d.pos) * e;
+                wl += readSrc (0, d.pos, d.gen) * e;
+                wr += readSrc (1, d.pos, d.gen) * e;
                 d.pos += d.rate;
                 if (++d.t >= d.hold + d.rel) d.active = false;
             }
@@ -423,7 +530,8 @@ namespace PD
     {
         out.assign ((size_t) count, 0.0f);
         const juce::SpinLock::ScopedLockType sl (sampleLock);
-        const int L = active ? active->getNumSamples() : capLen;
+        const auto& view = haveFull ? rdL : capL;
+        const int L = active ? active->getNumSamples() : (haveFull ? readLen : capLen);
         if (L < count) return;
         const int stp = L / count;
         float mx = 1.0e-6f;
@@ -431,7 +539,7 @@ namespace PD
         {
             float m = 0.0f;
             for (int k = i * stp; k < (i + 1) * stp; k += 8)
-                m = juce::jmax (m, std::abs (active ? active->getSample (0, k) : capL[(size_t) k]));
+                m = juce::jmax (m, std::abs (active ? active->getSample (0, k) : view[(size_t) k]));
             out[(size_t) i] = m;
             mx = juce::jmax (mx, m);
         }
@@ -442,7 +550,8 @@ namespace PD
     {
         std::vector<float> res;
         const juce::SpinLock::ScopedLockType sl (sampleLock);
-        const int L = active ? active->getNumSamples() : capLen;
+        const auto& view = haveFull ? rdL : capL;
+        const int L = active ? active->getNumSamples() : (haveFull ? readLen : capLen);
         const double rate = active ? activeRate : sr;
         const int H = 512;
         if (L < H * 4) return res;
@@ -452,7 +561,7 @@ namespace PD
             double s = 0;
             for (int k = i; k < i + H; k += 2)
             {
-                const float v = active ? active->getSample (0, k) : capL[(size_t) k];
+                const float v = active ? active->getSample (0, k) : view[(size_t) k];
                 s += v * v;
             }
             e.push_back ((float) std::sqrt (s / (H / 2)));

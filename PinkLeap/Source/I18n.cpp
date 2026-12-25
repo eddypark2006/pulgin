@@ -23,6 +23,8 @@ namespace PD
             { "punch",      { "펀치 드럼", "Punch drums" } },
             { "hyper",      { "하이퍼팝", "Hyperpop" } },
             { "lofi",       { "로파이 & 앰비언트", "Lo-fi & ambient" } },
+            { "vocal",      { "보컬 FX", "Vocal FX" } },
+            { "glitch",     { "글리치 & 스터터", "Glitch & stutter" } },
             { "safe",       { "키 그대로", "Stays in key" } },
             { "near",       { "키 거의 그대로", "Almost in key" } },
             { "presetPick", { "프리셋 선택", "Choose a preset" } },

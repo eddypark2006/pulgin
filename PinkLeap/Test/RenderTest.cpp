@@ -63,9 +63,75 @@ static Result render (PitchDriftProcessor& proc, double sr, int block, double se
     return { el, peak, finite, f };
 }
 
+
+// 찹 틱 소리 측정: 2차 차분이 튀는 샘플 수 (부드러운 사인 입력 / 보컬 샘플)
+static void clickTests()
+{
+    using namespace PD;
+    const double sr = 48000.0;
+    const int block = 512;
+    struct CC { const char* name; std::vector<std::pair<const char*, float>> v; const char* cells; bool sample; };
+    std::vector<CC> cases {
+        { "granular seq",        { { ID::cStyle, 0 } }, "seq", false },
+        { "granular broken",     { { ID::cStyle, 0 } }, "broken", false },
+        { "granular 32 chaos",   { { ID::cStyle, 0 }, { ID::cCells, 1 } }, "broken", false },
+        { "dry choke scan",      { { ID::cStyle, 1 } }, "scan", false },
+        { "dry overlap long",    { { ID::cStyle, 1 }, { ID::cChoke, 1 }, { ID::cR, 400 } }, "scan", false },
+        { "dry stutter",         { { ID::cStyle, 1 } }, "stutter", false },
+        { "sample dry onsets",   { { ID::cStyle, 1 } }, "onsets", true },
+        { "sample dry overlap",  { { ID::cStyle, 1 }, { ID::cChoke, 1 }, { ID::cR, 400 } }, "scan", true },
+        { "sample granular",     { { ID::cStyle, 0 } }, "scan", true },
+        { "SINEFILE dry overlap", { { ID::cStyle, 1 }, { ID::cChoke, 1 }, { ID::cR, 400 } }, "scan", true },
+        { "SINEFILE dry onsets", { { ID::cStyle, 1 } }, "seq", true },
+        { "SINEFILE granular",   { { ID::cStyle, 0 } }, "broken", true },
+    };
+    for (auto& c : cases)
+    {
+        PitchDriftProcessor proc;
+        proc.setPlayConfigDetails (2, 2, sr, block);
+        proc.prepareToPlay (sr, block);
+        proc.setCurrentProgram (0);
+        proc.setParam (ID::onPitch, 0.0f);
+        proc.setParam (ID::onChop, 1.0f);
+        proc.setParam (ID::cMix, 100.0f);
+        for (auto& [id, v] : c.v) proc.setParam (id, v);
+        if (c.sample) proc.loadSample (juce::File (juce::String (c.name).startsWith ("SINE") ? "/tmp/sine.wav" : "/tmp/vc.wav"));
+        proc.applyCellPattern (c.cells, {});
+        juce::AudioBuffer<float> buf (2, block);
+        juce::MidiBuffer midi;
+        double ph = 0.0;
+        const int total = (int) (12.0 * sr), skip = (int) (5.0 * sr);
+        float prev1 = 0, prev2 = 0, maxD2 = 0;
+        int clicks = 0;
+        for (int pos = 0; pos < total; pos += block)
+        {
+            for (int i = 0; i < block; ++i)
+            {
+                const float v = c.sample ? 0.0f : 0.5f * (float) std::sin (ph);
+                ph += 2.0 * juce::MathConstants<double>::pi * 110.0 / sr;
+                buf.setSample (0, i, v); buf.setSample (1, i, v);
+            }
+            proc.processBlock (buf, midi);
+            for (int i = 0; i < block; ++i)
+            {
+                const float x = buf.getSample (0, i);
+                if (pos + i > skip)
+                {
+                    const float d2 = std::abs (x - 2 * prev1 + prev2);
+                    maxD2 = std::max (maxD2, d2);
+                    if (d2 > 0.03f) ++clicks;
+                }
+                prev2 = prev1; prev1 = x;
+            }
+        }
+        std::printf ("click %-20s maxD2 %.4f  spikes %d\n", c.name, maxD2, clicks);
+    }
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
+    if (argc > 1 && juce::String (argv[1]) == "clicks") { clickTests(); return 0; }
     const double sr = 48000.0;
     const int block = 512;
     bool ok = true;
@@ -214,13 +280,14 @@ int main (int argc, char** argv)
         proc.prepareToPlay (sr, block);
         juce::File vc ("/tmp/vc.wav");
         if (vc.existsAsFile()) proc.loadSample (vc);
-        for (auto [prog, file, en, retro, tabIdx] : { std::tuple { 20, "retro_chop_ko", false, true, 4 }, std::tuple { 13, "modern_grain_ko", false, false, 1 },
-                                                     std::tuple { 34, "retro_punch_en", true, true, 5 }, std::tuple { 26, "modern_chop_en", true, false, 4 },
-                                                     std::tuple { 37, "retro_mod_ko", false, true, 3 }, std::tuple { 45, "modern_fx_ko", false, false, 2 } })
+        for (auto [prog, file, en, retro, tabIdx] : { std::tuple { 31, "retro_chop_ko", false, true, 4 }, std::tuple { 21, "modern_grain_ko", false, false, 1 },
+                                                     std::tuple { 54, "retro_punch_en", true, true, 5 }, std::tuple { 42, "modern_chop_en", true, false, 4 },
+                                                     std::tuple { 61, "retro_mod_ko", false, true, 3 }, std::tuple { 79, "modern_fx_ko", false, false, 2 }, std::tuple { 91, "modern_presets_ko", false, false, 9 }, std::tuple { 5, "retro_presets_en", true, true, 9 } })
         {
             PD::setEnglish (en);
             proc.uiTheme = retro ? "retro" : "modern";
-            MainPanel::lastTab = tabIdx;
+            MainPanel::debugShowPresets = tabIdx == 9;
+            MainPanel::lastTab = tabIdx == 9 ? 4 : tabIdx;
             proc.setCurrentProgram (prog);
             render (proc, sr, block, 1.3, false);
             std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());

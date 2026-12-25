@@ -76,6 +76,7 @@ public:
     void resized() override;
     std::function<void()> onRebuild;   // 언어/테마 바뀜
     static inline int lastTab = 1;
+    static inline bool debugShowPresets = false;   // 테스트 스냅샷용
 
 private:
     void timerCallback() override;

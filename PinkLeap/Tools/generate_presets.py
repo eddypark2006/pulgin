@@ -20,9 +20,9 @@ for line in pr.strip().splitlines():
     line = re.sub(r'C\("([^"]*)",(\d)\)', r'{"C":"\1","s":\2}', line)
     line = re.sub(r'([{,])(_?\w+):', r'\1"\2":', line)
     rows.append(json.loads(line))
-assert len(rows) == 48, len(rows)
+assert len(rows) == 100, len(rows)
 
-CATS = ['jump', 'grit', 'grain', 'gchop', 'dchop', 'punch', 'hyper', 'lofi']
+CATS = ['jump', 'grit', 'grain', 'gchop', 'dchop', 'punch', 'hyper', 'lofi', 'vocal', 'glitch']
 KNOB_MAP = {'dAmt': 'dAmount', 'rAmt': 'rAmount', 'tClipA': 'tClip', 'grMix': 'gMix', 'grSize': 'gSize', 'grDens': 'gDens',
             'grSpread': 'gSpread', 'grRev': 'gRev', 'grScat': 'gScat', 'grWidth': 'gWidth', 'grEnv': 'gEnv', 'grHum': 'gHum',
             'grFb': 'gFb', 'grDMix': 'gDMix'}

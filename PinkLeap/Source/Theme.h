@@ -18,6 +18,7 @@ namespace PD
 
     juce::Font fontUi (float size, bool bold = false);   // 본문 (레트로: 도트 한글, 모던: 시스템 고딕)
     juce::Font fontPixel (float size);                   // 도트 영문 (Press Start 2P)
+    juce::Font fontLogo (float size);                    // 모던 테마 로고 (Unbounded SemiBold)
     juce::Font fontNum (float size);                     // 숫자 (레트로: 도트, 모던: Space Grotesk)
 
     void drawBackdrop (juce::Graphics&, juce::Rectangle<int>);

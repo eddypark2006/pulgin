@@ -93,19 +93,26 @@ namespace PD
         std::atomic<float> uiFrac { 0.0f }, uiWrite { 0.0f };
 
     private:
-        struct Grain { bool active = false; double pos = 0, rate = 1; int t = 0, len = 0; float amp = 0, gl = 1, gr = 1; };
-        struct Dry   { bool active = false; double pos = 0, rate = 1; int t = 0, hold = 0, rel = 0, att = 0, dec = 0, fadeOut = -1, fadeLen = 0; float sus = 1, amp = 1; };
+        struct Grain { bool active = false; double pos = 0, rate = 1; int t = 0, len = 0, gen = 0; float amp = 0, gl = 1, gr = 1; };
+        struct Dry   { bool active = false; double pos = 0, rate = 1; int t = 0, hold = 0, rel = 0, att = 0, dec = 0, fadeOut = -1, fadeLen = 0, gen = 0; float sus = 1, amp = 1; };
         struct Note  { bool active = false; Cell cell; int t = 0, dur = 0, rel = 0; double next = 0; };
 
-        float readSrc (int ch, double pos) const noexcept;
+        float readSrc (int ch, double pos, int gen) const noexcept;
+        void writeCapture (int idx, float l, float r) noexcept;
+        void startFade (Dry&, int len) noexcept;
         double srcLen() const noexcept;
         double srcRateMul() const noexcept;
         void trigger (int cellIndex, const Cell&, const ChopParams&, double stepSamples, double sixteenthSamples);
         float envAt (int t, int dur, const ChopParams&) const noexcept;
 
         double sr = 48000.0;
-        std::vector<float> capL, capR;
-        int capLen = 1;
+        // 녹음: capL/R 에 쓰는 동안 재생은 직전에 다 채운 한 바퀴(rdL/R)를 읽어서
+        // 재생 위치가 녹음 위치를 지나며 생기는 틱 소리를 없앰
+        std::vector<float> capL, capR, rdL, rdR;
+        int capLen = 1, readLen = 0, gen = 0, writeIdx = 0, lastIdx = -1;
+        bool haveFull = false;
+        float lastL = 0.0f, lastR = 0.0f;
+        double lastPh = -1.0;
 
         mutable juce::SpinLock sampleLock;
         std::unique_ptr<juce::AudioBuffer<float>> active, pending;
@@ -113,7 +120,7 @@ namespace PD
         bool pendingFlag = false;
 
         std::array<Grain, 64> grains {};
-        std::array<Dry, 8> drys {};
+        std::array<Dry, 16> drys {};
         Note note;
         long long lastStep = -1;
         int curCell = -1, curDur = 1, curAge = 0;

@@ -1071,36 +1071,38 @@ void PresetPanel::paint (juce::Graphics& g)
     auto b = getLocalBounds().toFloat().reduced (4);
     drawPanel (g, b);
     hits.clear();
-    static const char* cats[] = { "jump", "grit", "grain", "gchop", "dchop", "punch", "hyper", "lofi" };
+    static const char* cats[] = { "jump", "grit", "grain", "gchop", "dchop", "punch", "hyper", "lofi", "vocal", "glitch" };
     const auto& ps = getPresets();
-    const float cw = (b.getWidth() - 20) / 8.0f;
-    for (int c = 0; c < 8; ++c)
+    const float cw = (b.getWidth() - 20) / 5.0f, rowH = (b.getHeight() - 16) / 2.0f;
+    for (int c = 0; c < 10; ++c)
     {
-        const float x = b.getX() + 10 + c * cw;
-        float y = b.getY() + 12;
+        const float x = b.getX() + 10 + (float) (c % 5) * cw;
+        float y = b.getY() + 10 + (float) (c / 5) * rowH;
         g.setColour (t.retro ? t.accent : t.sub);
         g.setFont (fontUi (13.0f, true));
-        g.drawText (tr (cats[c]), juce::Rectangle<float> (x, y, cw - 8, 18), juce::Justification::centredLeft, true);
+        g.drawText (tr (cats[c]), juce::Rectangle<float> (x, y, cw - 12, 18), juce::Justification::centredLeft, true);
         g.setColour (t.retro ? t.soft : t.edge);
-        g.fillRect (x, y + 20, cw - 10, 2.0f);
-        y += 28;
+        g.fillRect (x, y + 20, cw - 14, 2.0f);
+        y += 27;
         g.setFont (fontUi (12.5f));
         for (int i = 0; i < (int) ps.size(); ++i)
         {
             if (juce::String (ps[(size_t) i].category) != cats[c]) continue;
-            const juce::Rectangle<float> r (x, y, cw - 10, 22);
+            const juce::Rectangle<float> r (x, y, cw - 14, 22);
             const bool cur = proc.getCurrentProgram() == i + 1;
-            if (cur) { g.setColour (t.accent); g.fillRect (r); }
+            if (cur) { g.setColour (t.accent); if (t.retro) g.fillRect (r); else g.fillRoundedRectangle (r, 6.0f); }
             g.setColour (cur ? t.onInk : (t.retro ? t.deep : t.btnInk));
-            g.drawText (juce::String::fromUTF8 (isEnglish() ? ps[(size_t) i].nameEn : ps[(size_t) i].nameKo), r.reduced (4, 0), juce::Justification::centredLeft, true);
+            g.drawText (juce::String::fromUTF8 (isEnglish() ? ps[(size_t) i].nameEn : ps[(size_t) i].nameKo), r.reduced (5, 0), juce::Justification::centredLeft, true);
             hits.push_back ({ r, i + 1 });
-            y += 24;
+            y += 23;
         }
         if (c == 0)
         {
-            const juce::Rectangle<float> r (x, y, cw - 10, 22);
-            g.setColour (t.retro ? t.deep : t.btnInk);
-            g.drawText ("INIT", r.reduced (4, 0), juce::Justification::centredLeft);
+            const juce::Rectangle<float> r (x, y, cw - 14, 22);
+            const bool cur = proc.getCurrentProgram() == 0;
+            if (cur) { g.setColour (t.accent); g.fillRect (r); }
+            g.setColour (cur ? t.onInk : (t.retro ? t.deep : t.btnInk));
+            g.drawText ("INIT", r.reduced (5, 0), juce::Justification::centredLeft);
             hits.push_back ({ r, 0 });
         }
     }
@@ -1192,6 +1194,7 @@ MainPanel::MainPanel (PitchDriftProcessor& p)
     tab = juce::jlimit (0, 7, lastTab);
 
     addChildComponent (presetPanel);
+    if (debugShowPresets) presetPanel.setVisible (true);
     showTab (tab);
     updatePresetText();
     lastPresetCounter = proc.presetChangeCounter.load();
@@ -1267,7 +1270,7 @@ void MainPanel::timerCallback()
         const bool first = lastPresetCounter < 0;
         lastPresetCounter = c;
         updatePresetText();
-        if (! first) toast (isRetro() ? T ("나이스 리프!", "NICE LEAP!") : "NICE LEAP", nameBtn.isVisible() ? juce::String::fromUTF8 (proc.getCurrentProgram() > 0 ? (isEnglish() ? getPresets()[(size_t) proc.getCurrentProgram() - 1].nameEn : getPresets()[(size_t) proc.getCurrentProgram() - 1].nameKo) : "INIT") : juce::String());
+        juce::ignoreUnused (first);   // 프리셋을 바꿔도 문구는 띄우지 않음
         for (auto* pg : pages) pg->resized();
     }
     const float pk = proc.uiPeak.exchange (0.0f);
@@ -1433,10 +1436,11 @@ void MainPanel::paintOverChildren (juce::Graphics& g)
         }
         else
         {
-            g.setFont (fontNum (32.0f));
-            g.setColour (juce::Colours::white); g.drawText ("PINK", 24, 20, 120, 40, juce::Justification::centredLeft);
-            const int pw = (int) juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), "PINK ");
-            g.setColour (t.accent); g.drawText ("LEAP", 24 + pw, 20 - hop / 2, 120, 40, juce::Justification::centredLeft);
+            auto lf = fontLogo (27.0f).withExtraKerningFactor (0.02f);
+            g.setFont (lf);
+            g.setColour (juce::Colours::white); g.drawText ("PINK", 24, 20, 140, 40, juce::Justification::centredLeft);
+            const int pw = (int) juce::GlyphArrangement::getStringWidth (lf, "PINK") + 13;
+            g.setColour (t.accent); g.drawText ("LEAP", 24 + pw, 20 - hop / 2, 160, 40, juce::Justification::centredLeft);
         }
         g.setFont (fontUi (13.0f));
         g.setColour (t.retro ? t.soft : t.sub);
@@ -1448,8 +1452,8 @@ void MainPanel::paintOverChildren (juce::Graphics& g)
         g.drawText ("VER 3.0", 1136, 90, 120, 14, juce::Justification::centredRight);
     }
 
-    // 선택된 탭 강조
-    if (! bigView)
+    // 선택된 탭 강조 (프리셋 목록이 열려 있으면 가리지 않게 생략)
+    if (! bigView && ! presetPanel.isVisible())
     {
         const auto b = tabBtns[tab]->getBounds().toFloat();
         g.setColour (t.accent);
@@ -1483,7 +1487,7 @@ void MainPanel::resized()
     nextBtn.setBounds (1020, 20, 38, 36);
     langSeg.setBounds (1136, 20, 120, 28);
     themeSeg.setBounds (1136, 54, 120, 28);
-    presetPanel.setBounds (20, 150, 1240, 260);
+    presetPanel.setBounds (20, 150, 1240, 625);
 
     curveCard = bigView ? juce::Rectangle<int> (20, 180, 830, 850) : juce::Rectangle<int> (20, 180, 830, 440);
     masterCard = { 860, 180, 400, 262 };
