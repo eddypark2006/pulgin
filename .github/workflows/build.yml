@@ -48,16 +48,20 @@ jobs:
       - name: Validate AU (auval)
         run: |
           killall -9 AudioComponentRegistrar || true
+          FAILED=0
+          ls ~/Library/Audio/Plug-Ins/Components/ || true
           for CODE in Wvsc Pdft; do
             if auval -v aufx $CODE Mstd > auval_$CODE.log 2>&1 && grep -q "AU VALIDATION SUCCEEDED" auval_$CODE.log; then
               echo "::notice::auval $CODE: AU VALIDATION SUCCEEDED"
             else
-              grep -iE "fail|error" auval_$CODE.log | head -20 | while IFS= read -r line; do echo "::error::auval $CODE: $line"; done
-              exit 1
+              tail -40 auval_$CODE.log | while IFS= read -r line; do echo "::error::auval $CODE: $line"; done
+              FAILED=1
             fi
           done
+          exit $FAILED
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: Plugins-mac-${{ matrix.runner }}
           path: Plugins-mac.zip
