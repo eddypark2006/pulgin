@@ -16,6 +16,7 @@ jobs:
       matrix:
         runner: [macos-15-intel, macos-15, macos-26, macos-26-intel]   # Apple Silicon 대기열이 막힐 때 Intel Mac으로도 빌드 (결과물은 둘 다 유니버설)
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
 
