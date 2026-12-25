@@ -12,6 +12,12 @@ FetchContent_Declare(
     URL https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.4.tar.gz
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 
+# Signalsmith Stretch 가 쓰는 선형대수 라이브러리 (git clone 대신 압축 파일로 받아 CI 가 멈추지 않게)
+FetchContent_Declare(
+    signalsmith-linear
+    URL https://github.com/Signalsmith-Audio/linear/archive/refs/tags/0.6.4.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+
 # 고품질 실시간 피치 시프터 (MIT 라이선스)
 FetchContent_Declare(
     signalsmith-stretch
