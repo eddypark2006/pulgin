@@ -38,6 +38,36 @@ private:
 };
 
 //==============================================================================
+// MIDI 노트를 UI로 넘기는 락프리 FIFO (Lanegraph 피아노롤용)
+struct NoteEvent { double ppq = 0, sec = 0; int note = 0, vel = 0; bool on = false; bool hasPpq = false; };
+
+class NoteFifo
+{
+public:
+    static constexpr int capacity = 2048;
+    void push (const NoteEvent& e) noexcept
+    {
+        int s1, n1, s2, n2;
+        fifo.prepareToWrite (1, s1, n1, s2, n2);
+        if (n1 > 0) data[(size_t) s1] = e;
+        else if (n2 > 0) data[(size_t) s2] = e;
+        fifo.finishedWrite (n1 + n2);
+    }
+    bool pop (NoteEvent& e) noexcept
+    {
+        int s1, n1, s2, n2;
+        fifo.prepareToRead (1, s1, n1, s2, n2);
+        if (n1 + n2 == 0) return false;
+        e = data[(size_t) (n1 > 0 ? s1 : s2)];
+        fifo.finishedRead (n1 + n2);
+        return true;
+    }
+private:
+    juce::AbstractFifo fifo { capacity };
+    std::array<NoteEvent, capacity> data {};
+};
+
+//==============================================================================
 class WaveScopeProcessor : public juce::AudioProcessor
 {
 public:
@@ -53,7 +83,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return JucePlugin_Name; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
@@ -71,6 +101,7 @@ public:
 
     // 왼쪽/오른쪽 채널을 따로 보냄 (스테레오, 벡터스코프 표시용)
     ScopeFifo scopeFifoL, scopeFifoR;
+    NoteFifo noteFifo;
 
     // 화면 설정 (프로젝트에 저장됨)
     struct ViewState
@@ -79,6 +110,8 @@ public:
         std::atomic<int>   width { 860 }, height { 480 };
         std::atomic<bool>  trigger { true }, trail { false };
         std::atomic<float> timeMs { 20.0f }, zoom { 1.0f };
+        // Lanegraph 화면
+        std::atomic<int>   mode { 0 }, palette { 0 }, laneW { 760 }, laneH { 942 };
     } view;
 
     // 호스트 재생 정보 (BPM, 위치) — 블록 끝 시점 기준

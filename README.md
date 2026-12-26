@@ -3,7 +3,7 @@
 | 플러그인 | 설명 |
 |---|---|
 | **Pink Leap** v2.1 (구 PitchDrift) | 옥타브 점프 중심 피치 이펙트. 키 고정, 그릿(거친 질감), 그레인, 마스터 Mix/Output, 한/영 전환, 프리셋 47개 |
-| **WaveScope** | 실시간 파형 표시 (v2.1: 컬러 12종 + 레트로 스킨 6종, 스타일 9종 — Line·Glow·Filled·Mirror·Bars·Dots·Stereo·Vectorscope·Spectrum, BPM 동기화(1/16~4마디), 재생 시간·마디·BPM 표시, 크기 S/M/L/XL) |
+| **Lanegraph** (구 WaveScope) | v3.0: Lanegraph 화면 추가 — 벡터 · 산맥 스펙트럼 · 피아노롤 · 파형/대역 줄 · 3D 레인 · 건반, MIDI 입력(MIDI 제어 이펙트) 또는 소리 분석, 루프 때 앞으로 올 음 미리 보기, 색 조합 11종. 기존 스코프 화면 (v2.1: 컬러 12종 + 레트로 스킨 6종, 스타일 9종 — Line·Glow·Filled·Mirror·Bars·Dots·Stereo·Vectorscope·Spectrum, BPM 동기화(1/16~4마디), 재생 시간·마디·BPM 표시, 크기 S/M/L/XL) |
 
 ## 다운로드
 GitHub의 **Actions** 탭 → 최신 성공 빌드 → 아래 **Artifacts**의 `Plugins-mac`.
@@ -13,7 +13,7 @@ GitHub의 **Actions** 탭 → 최신 성공 빌드 → 아래 **Artifacts**의 `
 2. `.component` 파일들을 `~/Library/Audio/Plug-Ins/Components` 에 넣어요.
 3. 터미널에서 차단 해제:
    ```
-   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"Pink Leap.component" ~/Library/Audio/Plug-Ins/Components/WaveScope.component
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"Pink Leap.component" ~/Library/Audio/Plug-Ins/Components/Lanegraph.component
    ```
 4. Logic Pro → 오디오 트랙 Audio FX → Audio Units → MyStudio.
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "Lanegraph.h"
 #include <juce_dsp/juce_dsp.h>
 #include <vector>
 
@@ -46,12 +47,14 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
+    LanegraphView* getLanegraph() noexcept { return lane.get(); }   // 테스트용
 
 private:
     void timerCallback() override;
     void updateDisplay();
     void updateSpectrum (double sr);
     void applyTheme();
+    void setMode (int mode, bool resize);
 
     void paintRetroBody (juce::Graphics&);
     void paintScope (juce::Graphics&, juce::Rectangle<float> area);
@@ -110,6 +113,10 @@ private:
     juce::Label colourLabel { {}, "Color" }, styleLabel { {}, "Style" };
     juce::ComboBox colourBox, styleBox, syncBox, sizeBox;
     juce::ToggleButton triggerButton { "Trigger" }, freezeButton { "Freeze" }, trailButton { "Trail" };
+    juce::TextButton laneButton { "LANEGRAPH >" };
+    std::unique_ptr<LanegraphView> lane;
+    int newSamplesThisTick = 0;
+    bool settingMode = false;
 
     juce::Rectangle<int> scopeArea, swatchArea;
     juce::Rectangle<float> waveArea, infoArea;

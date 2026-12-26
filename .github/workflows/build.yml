@@ -26,7 +26,7 @@ jobs:
       - name: Build AU + VST3
         run: |
           set -o pipefail
-          cmake --build build --target WaveScope_AU WaveScope_VST3 PinkLeap_AU PinkLeap_VST3 -j4 2>&1 | tee build.log
+          cmake --build build --target Lanegraph_AU Lanegraph_VST3 PinkLeap_AU PinkLeap_VST3 -j4 2>&1 | tee build.log
 
       - name: Report build errors
         if: failure()
@@ -36,7 +36,7 @@ jobs:
       - name: Ad-hoc sign and package
         run: |
           mkdir -p dist
-          for NAME in "WaveScope" "Pink Leap"; do
+          for NAME in "Lanegraph" "Pink Leap"; do
             AU=$(find build -type d -name "$NAME.component" -path "*artefacts*" | head -1)
             VST=$(find build -type d -name "$NAME.vst3" -path "*artefacts*" | head -1)
             codesign --force --deep -s - "$AU"
@@ -50,8 +50,9 @@ jobs:
           killall -9 AudioComponentRegistrar || true
           FAILED=0
           ls ~/Library/Audio/Plug-Ins/Components/ || true
-          for CODE in Wvsc Pdft; do
-            if auval -v aufx $CODE Mstd > auval_$CODE.log 2>&1 && grep -q "AU VALIDATION SUCCEEDED" auval_$CODE.log; then
+          for PAIR in "aumf Wvsc" "aufx Pdft"; do
+            TYPE=${PAIR% *}; CODE=${PAIR#* }
+            if auval -v $TYPE $CODE Mstd > auval_$CODE.log 2>&1 && grep -q "AU VALIDATION SUCCEEDED" auval_$CODE.log; then
               echo "::notice::auval $CODE: AU VALIDATION SUCCEEDED"
             else
               tail -40 auval_$CODE.log | while IFS= read -r line; do echo "::error::auval $CODE: $line"; done

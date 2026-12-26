@@ -359,8 +359,14 @@ WaveScopeEditor::WaveScopeEditor (WaveScopeProcessor& p)
     for (auto* c : std::initializer_list<juce::Component*> { &colourLabel, &colourBox, &styleLabel, &styleBox,
                                                               &thickLabel, &thickSlider, &trailButton, &sizeBox,
                                                               &timeLabel, &syncBox, &timeSlider, &gainLabel, &gainSlider,
-                                                              &triggerButton, &freezeButton })
+                                                              &triggerButton, &freezeButton, &laneButton })
         addAndMakeVisible (c);
+
+    // Lanegraph 화면 (피아노롤 · 레인 · 건반)
+    lane = std::make_unique<LanegraphView> (processor);
+    lane->onBackToScope = [this] { setMode (0, true); };
+    addChildComponent (*lane);
+    laneButton.onClick = [this] { setMode (1, true); };
 
     const int startW = juce::jlimit (700, 2400, v.width.load()), startH = juce::jlimit (380, 1400, v.height.load());
     applyTheme();
@@ -368,8 +374,38 @@ WaveScopeEditor::WaveScopeEditor (WaveScopeProcessor& p)
     setResizable (true, true);
     setResizeLimits (700, 380, 2400, 1400);
     setSize (startW, startH);
+    if (v.mode.load() == 1)
+        setMode (1, true);
 
     startTimerHz (60);
+}
+
+void WaveScopeEditor::setMode (int mode, bool resize)
+{
+    settingMode = true;
+    processor.view.mode.store (mode);
+    const bool laneMode = mode == 1;
+    lane->setVisible (laneMode);
+    for (auto* c : std::initializer_list<juce::Component*> { &colourLabel, &colourBox, &styleLabel, &styleBox,
+                                                              &thickLabel, &thickSlider, &trailButton, &sizeBox,
+                                                              &timeLabel, &syncBox, &timeSlider, &gainLabel, &gainSlider,
+                                                              &triggerButton, &freezeButton, &laneButton })
+        c->setVisible (! laneMode);
+    if (auto* con = getConstrainer())
+        con->setFixedAspectRatio (laneMode ? (double) LanegraphView::baseW / LanegraphView::baseH : 0.0);
+    if (laneMode)
+    {
+        setResizeLimits (500, 620, 2000, 2480);
+        if (resize) setSize (processor.view.laneW.load(), processor.view.laneH.load());
+    }
+    else
+    {
+        setResizeLimits (700, 380, 2400, 1400);
+        if (resize) setSize (processor.view.width.load(), processor.view.height.load());
+    }
+    settingMode = false;
+    resized();
+    repaint();
 }
 
 WaveScopeEditor::~WaveScopeEditor()
@@ -464,6 +500,7 @@ void WaveScopeEditor::timerCallback()
         pulledTotal += gotL;
         if (frozen)
             continue;
+        newSamplesThisTick += gotL;
 
         for (int i = 0; i < gotL; ++i)
         {
@@ -482,6 +519,17 @@ void WaveScopeEditor::timerCallback()
     nowPlaying = tp.playing.load();
     nowPpq = tp.ppqEnd.load() - (nowPlaying ? lagSec * nowBpm / 60.0 : 0.0);
     nowSec = tp.secEnd.load() - (nowPlaying ? lagSec : 0.0);
+
+    if (processor.view.mode.load() == 1)
+    {
+        const int num = tp.sigNum.load(), den = tp.sigDen.load();
+        const int beatsPerBar = juce::jmax (1, juce::roundToInt ((double) num * 4.0 / (double) juce::jmax (1, den)));
+        lane->tick (historyL, historyR, writePos, historyMask, newSamplesThisTick, nowPpq, nowBpm, nowPlaying,
+                    tp.hasPpq.load(), beatsPerBar, sr);
+        newSamplesThisTick = 0;
+        return;
+    }
+    newSamplesThisTick = 0;
 
     if (! frozen)
         updateDisplay();
@@ -1188,7 +1236,7 @@ void WaveScopeEditor::paintRetroBody (juce::Graphics& g)
     // 타이틀 바: 홈이 파인 줄 + 도트 로고
     const auto title = swatchArea.toFloat();
     const float px = 3.0f;
-    const juce::String logo ("WAVESCOPE");
+    const juce::String logo ("LANEGRAPH");
     const float logoW = pixelTextWidth (logo, px);
     const float swStart = swatchRect (0).getX() - 18.0f;
     const float logoX = title.getX() + (swStart - title.getX() - logoW) * 0.5f;
@@ -1232,7 +1280,7 @@ void WaveScopeEditor::paint (juce::Graphics& g)
         g.fillAll (juce::Colour (t.bg));
         g.setColour (waveAt (t, 0.0f));
         g.setFont (juce::FontOptions (20.0f, juce::Font::bold));
-        g.drawText ("WaveScope", swatchArea.withWidth (160), juce::Justification::centredLeft);
+        g.drawText ("Lanegraph", swatchArea.withWidth (160), juce::Justification::centredLeft);
     }
 
     // 색상 미리보기 (레트로 스킨은 네모)
@@ -1349,6 +1397,17 @@ void WaveScopeEditor::mouseDown (const juce::MouseEvent& e)
 
 void WaveScopeEditor::resized()
 {
+    if (processor.view.mode.load() == 1 && lane != nullptr)
+    {
+        lane->setBounds (getLocalBounds());
+        if (! settingMode && lane->isVisible() && getWidth() >= 500)
+        {
+            processor.view.laneW.store (getWidth());
+            processor.view.laneH.store (getHeight());
+        }
+        return;
+    }
+
     const bool retro = themeFor (processor.view.theme.load()).retro;
     auto r = getLocalBounds().reduced (retro ? 18 : 12, retro ? 10 : 8);
 
@@ -1359,6 +1418,8 @@ void WaveScopeEditor::resized()
     // 두 번째 줄: 색상 / 스타일 / 굵기 / 잔상 / 크기
     auto top = r.removeFromTop (28);
     sizeBox.setBounds (top.removeFromRight (84).reduced (0, 1));
+    top.removeFromRight (8);
+    laneButton.setBounds (top.removeFromRight (112).reduced (0, 1));
     colourLabel.setBounds (top.removeFromLeft (44));
     colourBox.setBounds (top.removeFromLeft (118).reduced (0, 1));
     top.removeFromLeft (12);
@@ -1395,8 +1456,11 @@ void WaveScopeEditor::resized()
     waveArea = retro ? lcd.reduced (6.0f) : lcd;
 
     // 크기 저장 + 프리셋 표시
-    processor.view.width.store (getWidth());
-    processor.view.height.store (getHeight());
+    if (! settingMode)
+    {
+        processor.view.width.store (getWidth());
+        processor.view.height.store (getHeight());
+    }
     int match = 0;
     for (int i = 0; i < 4; ++i)
         if (sizePresets[i].w == getWidth() && sizePresets[i].h == getHeight())
