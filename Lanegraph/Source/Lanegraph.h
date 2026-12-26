@@ -34,6 +34,7 @@ public:
                int newSamples, double ppq, double bpm, bool playing, bool hasPpq, int beatsPerBar, double sampleRate);
 
     std::function<void()> onBackToScope;
+    std::function<void (int, int)> onSizePreset;   // 헤더의 S/M/L/XL 버튼
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -43,7 +44,9 @@ public:
 
 private:
     const LG::Palette& pal() const;
-    float scale() const noexcept { return (float) getWidth() / (float) baseW; }
+    // 창 비율이 달라도 내용은 비율을 지키며 꽉 차게 (가운데 정렬)
+    float scale() const noexcept { return juce::jmin ((float) getWidth() / (float) baseW, (float) getHeight() / (float) baseH); }
+    float offsetX() const noexcept { return ((float) getWidth() - (float) baseW * scale()) * 0.5f; }
 
     void analyse (const std::vector<float>& hL, const std::vector<float>& hR, int writePos, int mask, int newSamples, double sr);
     void addNote (double start, int note, int src);
@@ -100,5 +103,6 @@ private:
     juce::Random rng;
 
     juce::Rectangle<float> scopeBtn;
+    std::vector<juce::Rectangle<float>> sizeBtns;
     std::vector<juce::Rectangle<float>> swatches;
 };

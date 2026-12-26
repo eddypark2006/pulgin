@@ -134,8 +134,8 @@ void WaveScopeProcessor::setStateInformation (const void* data, int size)
         view.height.store (juce::jlimit (380, 1400, xml->getIntAttribute ("height", 480)));
         view.mode.store (juce::jlimit (0, 1, xml->getIntAttribute ("mode", 0)));
         view.palette.store (juce::jmax (0, xml->getIntAttribute ("palette", 0)));
-        view.laneW.store (juce::jlimit (500, 2000, xml->getIntAttribute ("laneW", 760)));
-        view.laneH.store (juce::jlimit (620, 2400, xml->getIntAttribute ("laneH", 942)));
+        view.laneW.store (juce::jlimit (360, 2400, xml->getIntAttribute ("laneW", 560)));
+        view.laneH.store (juce::jlimit (300, 2480, xml->getIntAttribute ("laneH", 694)));
     }
 }
 

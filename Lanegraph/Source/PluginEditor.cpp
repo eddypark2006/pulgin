@@ -365,6 +365,7 @@ WaveScopeEditor::WaveScopeEditor (WaveScopeProcessor& p)
     // Lanegraph 화면 (피아노롤 · 레인 · 건반)
     lane = std::make_unique<LanegraphView> (processor);
     lane->onBackToScope = [this] { setMode (0, true); };
+    lane->onSizePreset = [this] (int w, int h) { setSize (w, h); };
     addChildComponent (*lane);
     laneButton.onClick = [this] { setMode (1, true); };
 
@@ -392,11 +393,26 @@ void WaveScopeEditor::setMode (int mode, bool resize)
                                                               &triggerButton, &freezeButton, &laneButton })
         c->setVisible (! laneMode);
     if (auto* con = getConstrainer())
-        con->setFixedAspectRatio (laneMode ? (double) LanegraphView::baseW / LanegraphView::baseH : 0.0);
+        con->setFixedAspectRatio (0.0);   // 크기는 자유롭게, 내용은 비율을 지켜 맞춤
     if (laneMode)
     {
-        setResizeLimits (500, 620, 2000, 2480);
-        if (resize) setSize (processor.view.laneW.load(), processor.view.laneH.load());
+        setResizeLimits (360, 300, 2400, 2480);
+        if (resize)
+        {
+            int w = processor.view.laneW.load(), h = processor.view.laneH.load();
+            // 화면보다 크면 화면 안에 들어오게 줄임 (예전 프로젝트에 저장된 큰 크기 포함)
+            if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+            {
+                const int maxH = d->userArea.getHeight() - 140, maxW = d->userArea.getWidth() - 80;
+                if (h > maxH || w > maxW)
+                {
+                    const float s = juce::jmin ((float) maxH / (float) h, (float) maxW / (float) w);
+                    w = juce::jmax (360, juce::roundToInt ((float) w * s));
+                    h = juce::jmax (300, juce::roundToInt ((float) h * s));
+                }
+            }
+            setSize (w, h);
+        }
     }
     else
     {
@@ -1400,7 +1416,7 @@ void WaveScopeEditor::resized()
     if (processor.view.mode.load() == 1 && lane != nullptr)
     {
         lane->setBounds (getLocalBounds());
-        if (! settingMode && lane->isVisible() && getWidth() >= 500)
+        if (! settingMode && lane->isVisible() && getWidth() >= 360)
         {
             processor.view.laneW.store (getWidth());
             processor.view.laneH.store (getHeight());

@@ -331,7 +331,7 @@ void LanegraphView::paint (juce::Graphics& g)
 {
     const auto& p = pal();
     g.fillAll (juce::Colour (p.bg));
-    g.addTransform (juce::AffineTransform::scale (scale()));
+    g.addTransform (juce::AffineTransform::scale (scale()).translated (offsetX(), 0.0f));
     drawHeader (g);
     g.setColour (juce::Colour (p.paper));
     g.fillRect (0.0f, 60.0f, (float) baseW, (float) baseH - 60.0f);
@@ -374,6 +374,21 @@ void LanegraphView::drawHeader (juce::Graphics& g)
         g.drawRect (r.expanded (i == processor.view.palette.load() ? 2.0f : 0.0f), i == processor.view.palette.load() ? 2.0f : 1.0f);
     }
     label (g, juce::String ("COLOR  ") + p.name, sx, 40, juce::Colour (p.sub), 9.0f, true);
+
+    // 창 크기 버튼
+    sizeBtns.clear();
+    const char* sizeNames[] { "S", "M", "L", "XL" };
+    label (g, "SIZE", 706, 40, juce::Colour (p.sub), 9.0f, true);
+    for (int i = 0; i < 4; ++i)
+    {
+        const juce::Rectangle<float> b (706.0f + (float) i * 38.0f, 14.0f, 34.0f, 22.0f);
+        sizeBtns.push_back (b);
+        g.setColour (ink.withAlpha (0.6f));
+        g.drawRect (b, 1.0f);
+        g.setFont (mono (10.0f, true));
+        g.setColour (ink);
+        g.drawText (sizeNames[i], b, juce::Justification::centred);
+    }
 
     scopeBtn = { 872.0f, 14.0f, 112.0f, 32.0f };
     g.setColour (ink);
@@ -707,8 +722,11 @@ void LanegraphView::drawKeys (juce::Graphics& g, juce::Rectangle<float> r)
 //==============================================================================
 void LanegraphView::mouseDown (const juce::MouseEvent& e)
 {
-    const auto pt = e.position / scale();
+    const auto pt = (e.position - juce::Point<float> (offsetX(), 0.0f)) / scale();
     if (scopeBtn.contains (pt)) { if (onBackToScope) onBackToScope(); return; }
+    static const int sizes[4][2] { { 440, 546 }, { 560, 694 }, { 700, 868 }, { 1000, 1240 } };
+    for (int i = 0; i < (int) sizeBtns.size(); ++i)
+        if (sizeBtns[(size_t) i].contains (pt)) { if (onSizePreset) onSizePreset (sizes[i][0], sizes[i][1]); return; }
     for (int i = 0; i < (int) swatches.size(); ++i)
         if (swatches[(size_t) i].expanded (3).contains (pt)) { processor.view.palette.store (i); repaint(); return; }
 }

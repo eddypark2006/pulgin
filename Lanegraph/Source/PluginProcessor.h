@@ -111,7 +111,7 @@ public:
         std::atomic<bool>  trigger { true }, trail { false };
         std::atomic<float> timeMs { 20.0f }, zoom { 1.0f };
         // Lanegraph 화면
-        std::atomic<int>   mode { 0 }, palette { 0 }, laneW { 760 }, laneH { 942 };
+        std::atomic<int>   mode { 0 }, palette { 0 }, laneW { 560 }, laneH { 694 };
     } view;
 
     // 호스트 재생 정보 (BPM, 위치) — 블록 끝 시점 기준
